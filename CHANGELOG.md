@@ -12,6 +12,11 @@ release workflow publishes the section of a version as its release notes.
   the open chat. If you changed the chat list shortcuts yourself, yours stay
   as they are; all can be changed in Settings → Keyboard.
 
+### Fixed
+- After an update, an older braids still running in the tray now offers to
+  restart into the new version when you start braids again (Nix, .deb,
+  install script). (#53)
+
 ## [0.3.7] - 2026-11-30
 
 ### New
