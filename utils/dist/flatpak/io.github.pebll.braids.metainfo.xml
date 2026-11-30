@@ -83,6 +83,20 @@
     <binary>braids</binary>
   </provides>
   <releases>
+    <release version="0.3.7" date="2026-11-30">
+      <url>https://github.com/pebll/braids/releases/tag/v0.3.7</url>
+      <description>
+        <ul>
+          <li>Calls in the chat: missed, incoming and outgoing calls as lines with the type (voice or video) and length where the messenger tells it.</li>
+          <li>Reply privately: in a group, "Reply privately to …" in a message's menu opens the private chat with the sender, the group message quoted.</li>
+          <li>Setting "Play videos in your video player" (Settings → General), for when videos stutter or crash inside braids.</li>
+          <li>The "Scroll to latest" button shows how many new messages came in while you were scrolled up.</li>
+          <li>Videos flickered, played broken sound and stopped with "This video cannot be played here": the web view decoded corrupted data from the way braids handed it the file.</li>
+          <li>After an update, braids kept using the old core if it was still running (Nix and Flatpak always): About said "Core 0.3.2".</li>
+          <li>Matrix reconnects at once when the network comes back (it waited up to a minute), and on its own when a connection hangs.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.3.6" date="2026-11-16">
       <url>https://github.com/pebll/braids/releases/tag/v0.3.6</url>
       <description>

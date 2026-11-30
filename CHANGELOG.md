@@ -6,6 +6,8 @@ release workflow publishes the section of a version as its release notes.
 
 ## [Unreleased]
 
+## [0.3.7] - 2026-11-30
+
 ### New
 - Calls in the chat: missed, incoming and outgoing calls as lines with the
   type (voice or video) and length where the messenger tells it. A missed
