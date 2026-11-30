@@ -83,7 +83,7 @@ Entering the recovery key (or security passphrase):
   in the background, and new room keys received by nchat are uploaded to the
   backup.
 
-Entering `never` stores `recovery_prompt=0` in the profile's `matrix.conf`;
+Entering `never` (in braids: "Don’t ask again") stores `recovery_prompt=0` in the profile's `matrix.conf`;
 set it back to `1` to be asked again.
 
 Messages that cannot be decrypted yet are shown as `🔒 waiting for keys`.

@@ -6,6 +6,12 @@ release workflow publishes the section of a version as its release notes.
 
 ## [Unreleased]
 
+### Changed
+- Adding a WhatsApp account first explains, once, that braids is an
+  unofficial client and that WhatsApp may restrict accounts using one. (#59)
+- Matrix: the recovery key prompt has a "Don’t ask again" button, instead of
+  typing `never`. (#60)
+
 ### Fixed
 - Pinching on the touchpad no longer zooms the whole window.
 
