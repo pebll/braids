@@ -12,7 +12,7 @@
 -->
 <script lang="ts">
   import { ArrowDown, ChevronLeft, ChevronUp, EllipsisVertical, Lock, PanelRight, PhoneIncoming, PhoneMissed, PhoneOutgoing, Pin, Plus, Search, Upload, Video, X } from '@lucide/svelte';
-  import { onDestroy, tick, untrack } from 'svelte';
+  import { onDestroy, onMount, tick, untrack } from 'svelte';
   import { chatMenu } from '../lib/actions';
   import * as api from '../lib/api';
   import { dayLabel, isSameDay, lastSeen, startOfDay, timeOfDay } from '../lib/format';
@@ -170,6 +170,19 @@
     scroller.scrollTop += marker.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 64;
     atBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 40;
   }
+
+  // Alt+J/K: a step of a fifth of the view (at least two lines); scrolling
+  // up reveals older messages as with the mouse (onScroll)
+  function scrollStep(direction: number) {
+    if (!scroller) return;
+    scroller.scrollTop += direction * Math.max(60, Math.round(scroller.clientHeight / 5));
+  }
+  onMount(() => {
+    ui.conversation = { scroll: scrollStep };
+    return () => {
+      if (ui.conversation?.scroll === scrollStep) ui.conversation = null;
+    };
+  });
 
   function scrollToBottom() {
     if (scroller) scroller.scrollTop = scroller.scrollHeight;

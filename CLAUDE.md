@@ -4,7 +4,8 @@ braids: open source desktop messenger (Telegram, WhatsApp, Signal, Matrix),
 Linux only (no macOS builds or CI), Tauri GUI on top of a C++ core daemon. Forked from nchat
 (terminal client). Read `doc/REQUIREMENTS.md` and `doc/ARCHITECTURE.md` first;
 they hold the agreed decisions and the milestone plan (M0–M3 done, Telegram/WhatsApp/Signal
-verified with real accounts; M4 remaining: vim mode). The daemon
+verified with real accounts); the plan to 1.0 (version milestones) is
+`doc/ROADMAP.md`, the glossary `CONTEXT.md`. The daemon
 API is in `doc/API.md`; the GUI design brief in `doc/DESIGN_BRIEF.md`, and
 the finished GUI design (tokens, icons, mockups, screenshots) in
 `doc/design/README.md` — follow it when building the Tauri app.
@@ -122,7 +123,7 @@ Scheduled-later features are in `doc/BACKLOG.md`.
   `.env` in the repository root, see `.env.example`; the release
   workflow takes them from repository secrets). Builds without them fall back
   to nchat's credentials (development only).
-- App: vim mode is M4. Muting and "mark unread" are braids' own settings
+- App: muting and "mark unread" are braids' own settings
   (`chats.mute`, `chats.markUnread`, kept in `<profile>/braids-chats.json`),
   not synced to the messenger. Unread counts are computed by braidsd
   (`ChatModel::UnreadCount`, history cache at connect + loaded messages). The
@@ -159,8 +160,9 @@ Scheduled-later features are in `doc/BACKLOG.md`.
   Dummy: `/joined`, `/joined <text>`.
 - Voice messages are recorded as Ogg/Opus; for Signal the app converts them
   to AAC first (`voice::to_aac`, Signal on iPhone plays no Ogg).
-- Chat list keyboard: one highlight (`ui.listCursor`, `ui.list`), Alt+J/K
-  move it, Enter opens.
+- Chat list keyboard: one highlight (`ui.listCursor`, `ui.list`), Ctrl+J/K
+  (Ctrl+arrows) move it, Enter opens; Alt+J/K (Alt+arrows) scroll the open
+  chat (`ui.conversation`).
 - Links: `api.openUrl` → `open_link` (src-tauri/src/lib.rs), GIO with GDK's
   launch context so the browser gets an activation token / startup id and
   comes to the front; the opener plugin is the fallback.
@@ -183,3 +185,17 @@ Scheduled-later features are in `doc/BACKLOG.md`.
   `members.remove`, `members.edited`; `NewGroupMembersNotify.canAdd` /
   `canRemove` come from the room's power levels. Dummy: The Office, self may
   remove anyone but Michael.
+
+## Agent skills
+
+### Issue tracker
+
+GitHub Issues on `pebll/braids`. See `doc/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `doc/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `CONTEXT.md` at the repo root and ADRs in `doc/adr/`. See `doc/agents/domain.md`.
