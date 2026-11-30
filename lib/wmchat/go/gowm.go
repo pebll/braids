@@ -854,6 +854,22 @@ func (handler *WmEventHandler) HandleEvent(rawEvt interface{}) {
 	case *events.MediaRetry:
 		handleMediaRetry(evt)
 
+	// braids: calls as messages (gowm_calls.go)
+	case *events.CallOffer:
+		handler.HandleCallOffer(evt.BasicCallMeta, callOfferIsVideo(evt))
+
+	case *events.CallOfferNotice:
+		handler.HandleCallOffer(evt.BasicCallMeta, evt.Media == "video")
+
+	case *events.CallAccept:
+		handler.HandleCallAccept(evt.BasicCallMeta)
+
+	case *events.CallReject:
+		handler.HandleCallEnd(evt.BasicCallMeta, true, "")
+
+	case *events.CallTerminate:
+		handler.HandleCallEnd(evt.BasicCallMeta, false, evt.Reason)
+
 	case *events.UndecryptableMessage:
 		LOG_TRACE(fmt.Sprintf("%#v", evt))
 		handler.HandleUndecryptableMessage(evt)
@@ -1819,6 +1835,12 @@ func (handler *WmEventHandler) HandleMessage(messageInfo types.MessageInfo, msg 
 
 	case msg.PinInChatMessage != nil:
 		handler.HandlePinInChatMessage(messageInfo, msg)
+
+	case msg.GetCallLogMesssage() != nil:
+		// braids: a call, "[Call:...]" (gowm_calls.go)
+		callText := CallLogText(msg)
+		msg.Conversation = &callText
+		handler.HandleTextMessage(messageInfo, msg, isSyncRead)
 
 	case msg.ContactMessage != nil, msg.ContactsArrayMessage != nil:
 		contacts := msg.ContactsArrayMessage.GetContacts()
@@ -3632,6 +3654,11 @@ func WmGetStatus(connId int, userId string) int {
 
 func WmMarkMessageRead(connId int, chatId string, senderId string, msgId string) int {
 
+	// braids: a call message made here is unknown to WhatsApp
+	if IsLocalCallMsgId(msgId) {
+		return 0
+	}
+
 	LOG_TRACE("mark message read " + strconv.Itoa(connId) + ", " + chatId + ", " + senderId + ", " + msgId)
 
 	// sanity check arg
@@ -3672,6 +3699,11 @@ func WmMarkMessageRead(connId int, chatId string, senderId string, msgId string)
 }
 
 func WmDeleteMessage(connId int, chatId string, senderId string, msgId string) int {
+
+	// braids: a call message made here is unknown to WhatsApp
+	if IsLocalCallMsgId(msgId) {
+		return 0
+	}
 
 	LOG_TRACE("delete message " + strconv.Itoa(connId) + ", " + chatId + ", " + msgId)
 
@@ -3922,6 +3954,11 @@ func WmDownloadFile(connId int, chatId string, msgId string, fileId string, acti
 }
 
 func WmSendReaction(connId int, chatId string, senderId string, msgId string, emoji string) int {
+
+	// braids: a call message made here is unknown to WhatsApp
+	if IsLocalCallMsgId(msgId) {
+		return 0
+	}
 
 	LOG_TRACE("send reaction " + strconv.Itoa(connId) + ", " + chatId + ", " + msgId + ", \"" + emoji + "\"")
 

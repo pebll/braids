@@ -163,6 +163,18 @@ Scheduled-later features are in `doc/BACKLOG.md`.
   comes to the front; the opener plugin is the fallback.
 - Matrix invites: `ChatInfo.isInvite` (mxchat `RoomInfo.IsInvite`), API
   `chat.isInvite`; the app shows `InviteBar`, `messages.send` refuses.
+- Calls (#51): protocols send `[Call:<voice|video|call>:<status>:<seconds>]`
+  texts, braidsd's `ParseCall` makes the message's `call` field (not a
+  group event: missed calls are unread and notify). WhatsApp/Signal call
+  messages made locally have ids `call:…` (no receipts sent). Dummy:
+  `/call <chatId> <kind> <status> <seconds> [out]`; Matrix test peer:
+  `callinvite`, `callanswer`, `callreject`, `callhangup`.
+- Reply privately (#52): `messages.send quotedChatId`, `ChatMessage.quotedChatId`,
+  `FeatureReplyPrivately` (WhatsApp: `ContextInfo.RemoteJID`); without it the
+  quote goes into the text.
+- Matrix sync: each sync runs in its own context (`MxConn.syncCancel`),
+  cancelled by `MxReconnect` and a watchdog (`syncStuckAfter`), because
+  mautrix's `StopSync` only acts after a successful sync.
 - Group members: `EditMembersRequest` / `EditMembersNotify` (protocol.h,
   `FeatureEditMembers`, Matrix only: invite / kick), API `members.add`,
   `members.remove`, `members.edited`; `NewGroupMembersNotify.canAdd` /

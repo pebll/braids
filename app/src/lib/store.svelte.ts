@@ -27,7 +27,8 @@ export function chatKey(accountId: string, chatId: string): string {
 export function callText(m: Message): string {
   const c = m.call;
   if (!c) return '';
-  const kind = c.kind === 'video' ? 'video call' : 'voice call';
+  // 'call': the messenger does not tell the type (Signal)
+  const kind = c.kind === 'video' ? 'video call' : c.kind === 'voice' ? 'voice call' : 'call';
   const Kind = kind.charAt(0).toUpperCase() + kind.slice(1);
   const length = c.durationSec > 0 ? ` · ${Math.floor(c.durationSec / 60)}:${String(c.durationSec % 60).padStart(2, '0')}` : '';
   if (m.isOutgoing) {

@@ -91,6 +91,7 @@ muted chat); with neither known, `unreadCount` is 1. `isUnread` is also true for
      "mentions": {displayName: userId}, "link", "system",
      "poll": {"question", "options": [{"id", "text", "votes", "voters": [userId]}],
               "multiple", "closed", "anonymous", "own": [optionId], "total"} | null,
+     "call": {"kind": "voice" | "video" | "call", "status", "durationSec"} | null,
      "pending"?: "waiting" | "sending" | "failed"}
 
 `poll` is set for a poll message (its `text` is empty). `votes` per option,
@@ -98,6 +99,17 @@ muted chat); with neither known, `unreadCount` is 1. `isUnread` is also true for
 other people per option where the messenger tells (WhatsApp, Signal, Matrix:
 braidsd counts each vote, kept in the message cache; Telegram counts on its
 server and does not name voters). A changed poll arrives as `message.updated`.
+
+`call` is set for a call (its `text` is the protocol's `[Call:...]`):
+`status` is `answered` (with `durationSec`), `missed`, `declined`,
+`cancelled` (hung up before an answer), `failed` or `ringing` (outcome not
+known). A call is a message, not a group event: a missed one is unread and
+notifies. `kind` `call`: the messenger does not tell voice or video. What each
+messenger tells a linked device: Telegram all of it; Matrix VoIP calls
+(`m.call.*`, the message is updated with the outcome; not Element Call's
+MatrixRTC calls); WhatsApp calls that ring on this device and the phone's
+call log messages (call ids start with `call:`); Signal only that a call
+rings (`ringing`, kind `call`).
 
 `pending` is set on own messages braidsd has not handed to the messenger
 yet (its outbox; ids start with `braids-out-`): `waiting` while the account

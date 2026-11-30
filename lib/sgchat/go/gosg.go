@@ -1116,8 +1116,7 @@ func (handler *SgEventHandler) HandleEvent(evt events.SignalEvent) bool {
 		LOG_WARNING(fmt.Sprintf("DecryptionError: %v", e.Err))
 		return true
 	case *events.Call:
-		LOG_TRACE(fmt.Sprintf("Call event ignored"))
-		return true
+		return handler.handleCall(e)
 	case *events.ACIFound:
 		return handler.handleACIFound(e)
 	case *events.MessageRequestResponse:
@@ -1136,6 +1135,38 @@ func (handler *SgEventHandler) HandleEvent(evt events.SignalEvent) bool {
 		LOG_TRACE(fmt.Sprintf("Unknown event type: %T", evt))
 		return true
 	}
+}
+
+// braids: an incoming call as a message, "[Call:call:ringing:0]" (#51). Signal
+// tells a linked device only that a call rings and that it was hung up, not
+// whether it was a video call or answered on the phone, so the message just
+// says a call came ("call": type not known).
+func (handler *SgEventHandler) handleCall(evt *events.Call) bool {
+	if !evt.IsRinging || evt.Info.ChatID == "" {
+		return true
+	}
+
+	connId := handler.connId
+	chatId := evt.Info.ChatID
+	senderId := UUIDToString(evt.Info.Sender)
+	timeMs := evt.Timestamp
+	if timeMs == 0 {
+		timeMs = evt.Info.ServerTimestamp
+	}
+
+	msgId := fmt.Sprintf("%s%d", sgCallPrefix, timeMs)
+	LOG_TRACE(fmt.Sprintf("call %s %s", chatId, msgId))
+	CSgNewMessagesNotify(connId, chatId, msgId, senderId, "[Call:call:ringing:0]", 0 /*fromMe*/, "", "", "", FileStatusNone,
+		int(timeMs/1000), 0 /*isRead*/, 0 /*isEdited*/)
+	return true
+}
+
+// braids: call messages made here are unknown to Signal (no receipts,
+// reactions or deletes are sent for them)
+const sgCallPrefix = "call:"
+
+func IsLocalCallMsgId(msgId string) bool {
+	return strings.HasPrefix(msgId, sgCallPrefix)
 }
 
 func (handler *SgEventHandler) handleChatEvent(evt *events.ChatEvent) bool {
@@ -2964,6 +2995,10 @@ func SgGetChats(connId int) int {
 }
 
 func SgMarkMessageRead(connId int, chatId string, senderId string, msgId string) int {
+	if IsLocalCallMsgId(msgId) {
+		return 0
+	}
+
 	LOG_TRACE("mark message read " + strconv.Itoa(connId) + ", " + chatId + ", " + msgId)
 
 	client := GetClient(connId)
@@ -3033,6 +3068,10 @@ func chatIdToConversationIdentifier(chatId string) *signalpb.ConversationIdentif
 }
 
 func SgDeleteMessage(connId int, chatId string, senderId string, msgId string) int {
+	if IsLocalCallMsgId(msgId) {
+		return 0
+	}
+
 	LOG_TRACE("delete message " + strconv.Itoa(connId) + ", " + chatId + ", " + msgId)
 
 	client := GetClient(connId)
@@ -3388,6 +3427,10 @@ func SgDownloadFile(connId int, chatId string, msgId string, fileId string, acti
 }
 
 func SgSendReaction(connId int, chatId string, senderId string, msgId string, emoji string, prevEmoji string) int {
+	if IsLocalCallMsgId(msgId) {
+		return 0
+	}
+
 	LOG_TRACE("send reaction " + strconv.Itoa(connId) + ", " + chatId + ", " + msgId + ", " + emoji + ", prev " + prevEmoji)
 
 	client := GetClient(connId)

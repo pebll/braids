@@ -6,6 +6,28 @@ release workflow publishes the section of a version as its release notes.
 
 ## [Unreleased]
 
+### New
+- Calls in the chat: missed, incoming and outgoing calls as lines with the
+  type (voice or video) and length where the messenger tells it. A missed
+  call makes the chat unread and notifies. Telegram shows all of it, Matrix
+  VoIP calls (not Element Call), WhatsApp calls that ring on this computer
+  and the phone's call log, Signal only that a call came in. (#51)
+- Reply privately: in a group, "Reply privately to …" in a message's menu
+  opens the private chat with the sender, the group message quoted.
+  WhatsApp shows it as a private reply to the group message; for the
+  others the quote goes into the message. (#52)
+- Setting "Play videos in your video player" (Settings → General), for
+  when videos stutter or crash inside braids. (#55)
+- The "Scroll to latest" button shows how many new messages came in while
+  you were scrolled up. Thanks @Pierre-Pln-Bys! (#6)
+
+### Fixed
+- After an update, braids kept using the old core if it was still running
+  (Nix and Flatpak always): About said "Core 0.3.2". The app now restarts a
+  core of another version. (#53)
+- Matrix reconnects at once when the network comes back (it waited up to a
+  minute), and on its own when a connection hangs. (#54)
+
 ## [0.3.6] - 2026-11-16
 
 ### New

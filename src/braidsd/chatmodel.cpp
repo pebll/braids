@@ -207,8 +207,9 @@ static std::string SystemText(const ChatMessage& p_ChatMessage)
   return StrUtil::Join(phrases, "; ");
 }
 
-// Calls arrive from the protocols as "[Call:<voice|video>:<status>:<seconds>]"
-// (status: answered, missed, declined, cancelled, failed, ringing). Unlike
+// Calls arrive from the protocols as "[Call:<voice|video|call>:<status>:<seconds>]"
+// ("call": type not known; status: answered, missed, declined, cancelled,
+// failed, ringing). Unlike
 // group events they are messages: a missed call is unread and notifies (#51).
 struct CallInfo
 {
@@ -224,7 +225,7 @@ static bool ParseCall(const std::string& p_Text, CallInfo& p_Call)
 
   const std::vector<std::string> parts =
     StrUtil::Split(p_Text.substr(s_Prefix.size(), p_Text.size() - s_Prefix.size() - 1), ':');
-  if ((parts.size() != 3) || ((parts[0] != "voice") && (parts[0] != "video")) || parts[1].empty()) return false;
+  if ((parts.size() != 3) || ((parts[0] != "voice") && (parts[0] != "video") && (parts[0] != "call")) || parts[1].empty()) return false;
 
   for (char c : parts[2])
   {
@@ -1549,7 +1550,7 @@ void ChatModel::MaybeNotify(const std::string& p_AccountId, const std::string& p
   {
     if ((call.status != "missed") && (call.status != "cancelled") && (call.status != "ringing")) return;
 
-    text = std::string(call.status == "ringing" ? "Incoming " : "Missed ") + call.kind + " call";
+    text = std::string(call.status == "ringing" ? "Incoming " : "Missed ") + (call.kind == "call" ? "call" : call.kind + " call");
   }
 
   auto cit = account.chatInfos.find(p_ChatId);
