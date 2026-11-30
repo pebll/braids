@@ -77,7 +77,7 @@
           {#if plainOnly(m)}
             <div class="text">{store.previewText(m)}</div>
           {:else}
-            <div class="text">{@html renderText(m.text, m.mentions, store.accounts[m.accountId]?.selfId ?? '')}</div>
+            <div class="text msg-text">{@html renderText(m.text, m.mentions, store.accounts[m.accountId]?.selfId ?? '')}</div>
           {/if}
         </div>
       {/if}
