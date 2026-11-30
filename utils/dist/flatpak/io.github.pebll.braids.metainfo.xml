@@ -83,6 +83,15 @@
     <binary>braids</binary>
   </provides>
   <releases>
+    <release version="0.3.8" date="2026-11-30">
+      <url>https://github.com/pebll/braids/releases/tag/v0.3.8</url>
+      <description>
+        <ul>
+          <li>Keyboard: Ctrl+J / Ctrl+K (and Ctrl+↓ / Ctrl+↑) now move the highlight in the chat list (this was Alt), and Alt+J / Alt+K (and Alt+↓ / Alt+↑) scroll the open chat.</li>
+          <li>After an update, an older braids still running in the tray now offers to restart into the new version when you start braids again (Nix, .deb, install script).</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.3.7" date="2026-11-30">
       <url>https://github.com/pebll/braids/releases/tag/v0.3.7</url>
       <description>

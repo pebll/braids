@@ -6,6 +6,8 @@ release workflow publishes the section of a version as its release notes.
 
 ## [Unreleased]
 
+## [0.3.8] - 2026-11-30
+
 ### Changed
 - Keyboard: Ctrl+J / Ctrl+K (and Ctrl+↓ / Ctrl+↑) now move the highlight in
   the chat list (this was Alt), and Alt+J / Alt+K (and Alt+↓ / Alt+↑) scroll
