@@ -61,10 +61,11 @@ const url = server.resolvedUrls.local[0];
 const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
 const errors = [];
 try {
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, permissions: ['microphone', 'clipboard-read', 'clipboard-write'] });
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: shots ? 2 : 1, permissions: ['microphone', 'clipboard-read', 'clipboard-write'] });
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && !m.text().includes('Notification') && errors.push(m.text()));
-  const shot = async (name) => shots && (await page.screenshot({ path: path.join(shots, `${name}.png`) }));
+  // (after dialogs and menus finished fading in)
+  const shot = async (name) => shots && (await page.waitForTimeout(400), await page.screenshot({ path: path.join(shots, `${name}.png`) }));
   const composer = page.locator('textarea[aria-label=Message]');
 
   await page.goto(url);
@@ -1353,6 +1354,13 @@ try {
   check(await lunch.locator('.option', { hasText: 'Salad' }).locator('.bar').evaluate((e) => e.style.width) === '0%',
     'an option without votes has no bar');
   await shot('poll');
+
+  // Matrix messages without their keys (#61), explained
+  await composer.fill('/locked');
+  await composer.press('Enter');
+  await page.getByText('This message can’t be unlocked').waitFor();
+  check(await page.getByText('Encrypted — waiting for the key').count() > 0, 'locked messages: waiting and final, explained');
+  await shot('locked-messages');
 
   // device verification (Dummy: "Michael's phone"), requested by the other device
   await composer.fill('/verifyrequest');

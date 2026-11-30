@@ -186,7 +186,7 @@ Scheduled-later features are in `doc/BACKLOG.md`.
   `Account.security`; mxchat `gomx_verify.go` (emoji verification, backup key
   by secret sharing), `utdFinalText` "can't be unlocked" (`gomx_crypto.go`);
   app `VerifyDialog.svelte`, the device section in Settings → Accounts.
-  Dummy: `/verifyrequest`, `/askrecovery off`; test
+  Dummy: `/verifyrequest`, `/askrecovery off`, `/locked`; test
   `tests/braidsd/test_matrix_security.py`.
 - Group members: `EditMembersRequest` / `EditMembersNotify` (protocol.h,
   `FeatureEditMembers`, Matrix only: invite / kick), API `members.add`,

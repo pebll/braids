@@ -807,6 +807,28 @@ void DuChat::PerformRequest(std::shared_ptr<RequestMessage> p_RequestMessage)
           m_MessageHandler(pingMessages);
         }
 
+        // braids tests: "/locked" - Jim's encrypted messages without their
+        // keys, as mxchat shows them (waiting, and final: #61)
+        if (chatMessage.text == "/locked")
+        {
+          std::shared_ptr<NewMessagesNotify> lockedMessages = std::make_shared<NewMessagesNotify>(m_ProfileId);
+          lockedMessages->success = true;
+          lockedMessages->chatId = chatId;
+          int i = 1;
+          for (const std::string& text : { "🔒 waiting for keys", "🔒 can't be unlocked" })
+          {
+            ChatMessage locked;
+            locked.id = "locked_" + std::to_string(now) + "_" + std::to_string(i);
+            locked.senderId = "Jim_0";
+            locked.text = text;
+            locked.timeSent = now + i++;
+            locked.isOutgoing = false;
+            s_Messages[chatId].insert(s_Messages[chatId].begin(), locked);
+            lockedMessages->chatMessages.push_back(locked);
+          }
+          m_MessageHandler(lockedMessages);
+        }
+
         if (StrUtil::StartsWith(chatMessage.text, "/replyprivately "))
         {
           s_ReplyPrivately = (chatMessage.text == "/replyprivately on");
