@@ -334,6 +334,20 @@ def main():
         expect_error(lambda: d.call("chats.createGroup", {"accountId": account_id, "name": " ", "userIds": ["Jim_0"]}),
                      -32602, "group without a name rejected")
 
+        # reply privately (#52): Dummy cannot link to the group message, so
+        # the quote goes into the text
+        office_msgs = d.call("messages.get", {"accountId": account_id, "chatId": "The Office_0", "limit": 30})["messages"]
+        dwight = [m for m in office_msgs if m["senderId"] == "Dwight_0" and m["text"] and not m["system"]][-1]
+        d.call("messages.send", {"accountId": account_id, "chatId": "Dwight_0", "text": "about that",
+                                 "quotedId": dwight["id"], "quotedChatId": "The Office_0"})
+        private = d.wait_event("message.added", lambda p: p["chatId"] == "Dwight_0" and "about that" in (p.get("text") or "")
+                               and not p.get("pending"))
+        check(private["text"].startswith("> Dwight in The Office: ") and private["text"].endswith("\nabout that"),
+              "reply privately: the quote in the text")
+        expect_error(lambda: d.call("messages.send", {"accountId": account_id, "chatId": "Dwight_0", "text": "x",
+                                                      "quotedId": "nope", "quotedChatId": "The Office_0"}),
+                     3, "reply privately to an unknown message rejected")
+
         # adding and removing members
         check(account["capabilities"]["editMembers"], "editMembers capability")
         office = "The Office_0"

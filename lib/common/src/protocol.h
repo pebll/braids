@@ -41,6 +41,7 @@ enum ProtocolFeature
   FeatureCreateGroup = (1 << 15), // braids extension: handles CreateGroupRequest
   FeaturePolls = (1 << 16), // braids extension: sends polls (ChatMessage.poll), handles VotePollRequest
   FeatureEditMembers = (1 << 17), // braids extension: handles EditMembersRequest, fills NewGroupMembersNotify.canAdd/canRemove
+  FeatureReplyPrivately = (1 << 18), // braids extension: sends ChatMessage.quotedChatId (a reply quoting another chat's message)
 };
 
 // Interactive authentication (account setup and re-login), braids extension.
@@ -294,6 +295,7 @@ struct ChatMessage
   std::string quotedId;
   std::string quotedText;
   std::string quotedSender;
+  std::string quotedChatId; // braids extension: the quoted message is in this other chat (reply privately)
   std::string fileInfo;
   std::string link; // only required for tgchat, sponsored msg, not db cached
   std::map<std::string, std::string> mentions; // displayName -> userId, not db cached

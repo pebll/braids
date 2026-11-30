@@ -69,7 +69,8 @@ bool WmChat::HasFeature(ProtocolFeature p_ProtocolFeature) const
     FeaturePinChat |
     FeatureArchiveChat |
     FeaturePresenceRequiresOnline |
-    FeatureAvatars | FeatureDescriptions | FeatureJoinChat | FeatureCreateGroup | FeaturePolls;
+    FeatureAvatars | FeatureDescriptions | FeatureJoinChat | FeatureCreateGroup | FeaturePolls |
+    FeatureReplyPrivately;
   return (p_ProtocolFeature & customFeatures);
 }
 
@@ -401,6 +402,7 @@ void WmChat::PerformRequest(std::shared_ptr<RequestMessage> p_RequestMessage)
         std::string quotedId = sendMessageRequest->chatMessage.quotedId;
         std::string quotedText = sendMessageRequest->chatMessage.quotedText;
         std::string quotedSender = sendMessageRequest->chatMessage.quotedSender;
+        std::string quotedChatId = sendMessageRequest->chatMessage.quotedChatId; // braids: reply privately
         std::string filePath;
         std::string fileType;
         int editMsgSent = 0;
@@ -423,7 +425,8 @@ void WmChat::PerformRequest(std::shared_ptr<RequestMessage> p_RequestMessage)
                         const_cast<char*>(sendMessageRequest->chatMessage.poll.c_str()))
           : CWmSendMessage(m_ConnId, const_cast<char*>(chatId.c_str()), const_cast<char*>(text.c_str()),
                          const_cast<char*>(quotedId.c_str()), const_cast<char*>(quotedText.c_str()),
-                         const_cast<char*>(quotedSender.c_str()), const_cast<char*>(filePath.c_str()),
+                         const_cast<char*>(quotedSender.c_str()), const_cast<char*>(quotedChatId.c_str()),
+                         const_cast<char*>(filePath.c_str()),
                          const_cast<char*>(fileType.c_str()), const_cast<char*>(editMsgId.c_str()),
                          editMsgSent, const_cast<char*>(mentionsJson.c_str()));
         Status::Clear(m_ProfileId, Status::FlagSending);
@@ -463,7 +466,8 @@ void WmChat::PerformRequest(std::shared_ptr<RequestMessage> p_RequestMessage)
 
         CWmSendMessage(m_ConnId, const_cast<char*>(chatId.c_str()), const_cast<char*>(text.c_str()),
                        const_cast<char*>(quotedId.c_str()), const_cast<char*>(quotedText.c_str()),
-                       const_cast<char*>(quotedSender.c_str()), const_cast<char*>(filePath.c_str()),
+                       const_cast<char*>(quotedSender.c_str()), const_cast<char*>(""),
+                       const_cast<char*>(filePath.c_str()),
                        const_cast<char*>(fileType.c_str()), const_cast<char*>(editMsgId.c_str()),
                        editMsgSent, const_cast<char*>(editMentionsJson.c_str()));
         Status::Clear(m_ProfileId, Status::FlagSending);

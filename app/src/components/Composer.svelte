@@ -126,7 +126,11 @@
       text = store.drafts[key] ?? '';
       attachments = [];
       emojiQuery = null;
-      ui.reply = null;
+      // a reply privately (#52) is for the chat it opened
+      if (ui.replyPrivately !== key) {
+        ui.reply = null;
+        ui.replyPrivately = '';
+      }
       ui.edit = null;
       tick().then(resize);
     }
@@ -222,11 +226,12 @@
       const clip = await api.voiceStop(!send);
       // a tap on the mic is not a message
       if (send && clip && clip.durationMs >= 700) {
-        const quotedId = ui.reply?.id;
+        const quote = quoteParams();
         // Signal voice messages are AAC: its iPhone app plays no Ogg/Opus
         const filePath = (store.accounts[accountId]?.protocol === 'Signal' && (await api.voiceToAac(clip.path))) || clip.path;
-        await api.call('messages.send', { accountId, chatId, filePath, isVoice: true, ...(quotedId ? { quotedId } : {}) });
+        await api.call('messages.send', { accountId, chatId, filePath, isVoice: true, ...quote });
         ui.reply = null;
+        ui.replyPrivately = '';
       } else if (send && clip) {
         store.toast('Hold on a bit longer: the recording was too short.');
       }
@@ -254,6 +259,15 @@
     }
   }
 
+  // a reply privately quotes a message of the group it came from (#52)
+  const replyGroup = $derived(ui.reply && ui.reply.chatId !== chatId ? store.chats[`${ui.reply.accountId}\u0001${ui.reply.chatId}`] : undefined);
+
+  function quoteParams(): { quotedId?: string; quotedChatId?: string } {
+    const r = ui.reply;
+    if (!r) return {};
+    return { quotedId: r.id, ...(r.chatId !== chatId ? { quotedChatId: r.chatId } : {}) };
+  }
+
   async function submit() {
     const body = text.trim();
     if (sending || (!body && !attachments.length)) return;
@@ -265,16 +279,17 @@
         }
         ui.edit = null;
       } else {
-        const quotedId = ui.reply?.id;
+        const quote = quoteParams();
         if (attachments.length) {
           // the text goes with the first file
           for (let i = 0; i < attachments.length; i++) {
-            await api.call('messages.send', { accountId, chatId, filePath: attachments[i], ...(i === 0 && body ? { text: body } : {}), ...(i === 0 && quotedId ? { quotedId } : {}) });
+            await api.call('messages.send', { accountId, chatId, filePath: attachments[i], ...(i === 0 && body ? { text: body } : {}), ...(i === 0 ? quote : {}) });
           }
         } else {
-          await api.call('messages.send', { accountId, chatId, text: body, ...(quotedId ? { quotedId } : {}) });
+          await api.call('messages.send', { accountId, chatId, text: body, ...quote });
         }
         ui.reply = null;
+        ui.replyPrivately = '';
       }
       text = '';
       attachments = [];
@@ -398,7 +413,7 @@
     <div class="context">
       <span class="ctx-ico">{#if ui.edit}<Pencil size={18} />{:else}<Reply size={18} />{/if}</span>
       <div class="ctx-body" style:--c={ui.edit ? 'var(--accent)' : senderColor(m.senderId)}>
-        <div class="ctx-title">{ui.edit ? 'Editing message' : `Replying to ${store.senderName(m)}`}</div>
+        <div class="ctx-title">{ui.edit ? 'Editing message' : replyGroup ? `Replying privately to ${store.senderName(m)} · ${store.chatName(replyGroup)}` : `Replying to ${store.senderName(m)}`}</div>
         <div class="ctx-text">{store.previewText(m)}</div>
       </div>
       <button class="icon-btn sm" aria-label={ui.edit ? 'Cancel edit' : 'Cancel reply'} title="Cancel (Esc)"

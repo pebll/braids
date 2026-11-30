@@ -143,6 +143,18 @@ export async function messagePrivately(accountId: string, userId: string) {
   }
 }
 
+// Replies to a group message in the private chat with its sender (#52): the
+// chat opens with the message quoted in the composer.
+export async function replyPrivately(m: Message) {
+  await messagePrivately(m.accountId, m.senderId);
+  const key = chatKey(m.accountId, m.senderId);
+  if (store.current !== key) return;
+  ui.edit = null;
+  ui.replyPrivately = key;
+  ui.reply = m;
+  ui.focusComposer++;
+}
+
 // Menu for a person in a group (avatar, name, member list).
 export function personMenu(accountId: string, userId: string, name: string): MenuItem[] {
   const items: MenuItem[] = [];

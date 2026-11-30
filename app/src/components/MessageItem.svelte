@@ -9,8 +9,8 @@
   groups, quote, attachment, reactions, hover actions.
 -->
 <script lang="ts">
-  import { Check, CheckCheck, CircleCheck, Clock, Copy, Download, FileText, Forward, Image, LoaderCircle, Pencil, Pin, PinOff, Play, Reply, RotateCw, SmilePlus, Trash2, TriangleAlert } from '@lucide/svelte';
-  import { copyText, openLink, personMenu, toggleSelect } from '../lib/actions';
+  import { Check, CheckCheck, CircleCheck, Clock, Copy, Download, FileText, Forward, Image, LoaderCircle, Pencil, Pin, PinOff, Play, Reply, ReplyAll, RotateCw, SmilePlus, Trash2, TriangleAlert } from '@lucide/svelte';
+  import { copyText, openLink, personMenu, replyPrivately, toggleSelect } from '../lib/actions';
   import * as api from '../lib/api';
   import { mediaSrc } from '../lib/media';
   import { firstLink, isOnlyEmoji, renderText, senderColor, timeOfDay } from '../lib/format';
@@ -217,6 +217,10 @@
       return items;
     }
     const items: MenuItem[] = [{ label: 'Reply', icon: Reply, run: reply }];
+    // in a group, to the sender in a private chat (#52)
+    if (chat.isGroup && !own && !m.system && m.senderId && m.senderId !== store.accounts[m.accountId]?.selfId) {
+      items.push({ label: `Reply privately to ${store.senderName(m).split(' ')[0]}`, icon: ReplyAll, run: () => replyPrivately(m) });
+    }
     if (editState.show) items.push({ label: 'Edit', icon: Pencil, run: edit, disabled: !editState.ok, hint: editState.reason });
     if (m.text) items.push({ label: 'Copy text', icon: Copy, run: () => copyText(m.text, 'Copied') });
     if (m.file && isImage && !isSticker && ready) items.push({ label: 'Copy image', icon: Image, run: () => api.copyImage(m.file!.path).then(() => store.toast('Copied')).catch((e) => store.toastError(e)) });

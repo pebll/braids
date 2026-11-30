@@ -47,6 +47,8 @@ class Ui {
   hoverMessage: Message | null = null; // under the mouse, for Ctrl+C without a selection (not reactive)
   menu = $state<{ x: number; y: number; items: MenuItem[]; leftOf?: boolean } | null>(null); // leftOf: x is the right edge
   reply = $state<Message | null>(null);
+  // the private chat a group message is replied to in (reply privately, #52)
+  replyPrivately = $state('');
   edit = $state<Message | null>(null);
   forward = $state<Message[] | null>(null); // messages being forwarded (dialog open)
   // messages selected in a chat (multi-select): ids, and the last one clicked

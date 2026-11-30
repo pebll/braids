@@ -3091,7 +3091,7 @@ func WmGetMessages(connId int, chatId string, limit int, fromMsgId string, owner
 	return -1
 }
 
-func WmSendMessage(connId int, chatId string, text string, quotedId string, quotedText string, quotedSender string, filePath string, fileType string, editMsgId string, editMsgSent int, mentionsJson string) int {
+func WmSendMessage(connId int, chatId string, text string, quotedId string, quotedText string, quotedSender string, quotedChatId string, filePath string, fileType string, editMsgId string, editMsgSent int, mentionsJson string) int {
 
 	// braids: no message text in the log
 	LOG_TRACE("send message " + strconv.Itoa(connId) + ", " + chatId + ", " + quotedId + ", " + filePath + ", " + editMsgId)
@@ -3142,6 +3142,11 @@ func WmSendMessage(connId int, chatId string, text string, quotedId string, quot
 			QuotedMessage: &quotedMessage,
 			StanzaID:      &quotedId,
 			Participant:   &quotedSender,
+		}
+
+		// braids: a private reply to a message of a group (RemoteJID: the group)
+		if len(quotedChatId) > 0 && quotedChatId != chatId {
+			contextInfo.RemoteJID = &quotedChatId
 		}
 	}
 

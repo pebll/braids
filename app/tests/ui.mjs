@@ -1118,6 +1118,26 @@ try {
   check(await page.locator('.chatlist').count() === 1, 'narrow: folder shortcuts show the list');
   await page.setViewportSize({ width: 1440, height: 900 });
 
+  // reply privately (#52): the private chat opens with the group message quoted;
+  // Dummy cannot link to it, so the quote goes into the text
+  // (late in the test: Dwight's chat preview then mentions The Office)
+  const officeRow = page.locator('.chatlist .row', { has: page.locator('.name', { hasText: /^The Office$/ }) });
+  await officeRow.click();
+  await page.locator('.conv header', { hasText: 'The Office' }).waitFor();
+  const dwightMsg = page.locator('.msg:not(.own)', { has: page.locator('.sender', { hasText: 'Dwight' }) }).last();
+  await dwightMsg.locator('.bubble').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Reply privately to Dwight' }).click();
+  await page.locator('.conv header', { hasText: 'Dwight' }).waitFor();
+  check((await page.locator('.composer .ctx-title').textContent()) === 'Replying privately to Dwight · The Office', 'reply privately: the group message quoted in the private chat');
+  await composer.fill('about the headhunter');
+  await composer.press('Enter');
+  await page.locator('.msg.own', { hasText: 'about the headhunter' }).waitFor();
+  check((await page.locator('.msg.own').last().textContent()).includes('Dwight in The Office:'), 'reply privately: the quote goes with the message');
+  await officeRow.click();
+  await page.locator('.conv header', { hasText: 'The Office' }).waitFor();
+  check(await page.locator('.composer .ctx-title').count() === 0, 'reply privately: not carried back to the group');
+
+
   // favorites pinned at the top instead of their own folder
   await page.keyboard.press('Control+,');
   await page.getByRole('group', { name: 'Favorites' }).getByRole('button', { name: 'On top' }).click();

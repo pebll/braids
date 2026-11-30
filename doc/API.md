@@ -1,7 +1,7 @@
 braidsd API
 ===========
 
-Status: draft, API version `0.16.0`. The API is JSON-RPC 2.0
+Status: draft, API version `0.17.0`. The API is JSON-RPC 2.0
 with one JSON object per line, served on a Unix socket and/or stdin/stdout.
 
 Transport
@@ -162,7 +162,7 @@ Methods
 | `members.add` | `accountId`, `chatId`, `userIds` (at least one; capability `editMembers`; Matrix: invites them) | `{}`, then `members.edited` and, on success, `members.updated` |
 | `members.remove` | `accountId`, `chatId`, `userId` (capability `editMembers`; Matrix: kicks them) | `{}`, then `members.edited` and, on success, `members.updated` |
 | `messages.get` | `accountId`, `chatId`, `fromMsgId`? (latest), `limit`? (30) | `{accountId, chatId, fromMsgId, messages: [Message] oldest first, timedOut}` (async, from cache or server) |
-| `messages.send` | `accountId`, `chatId`, `text`?, `quotedId`?, `poll`? (`{question, options: [text], multiple}`, 2–12 options, without text or file; account capability `polls`, on Telegram in groups only: `pollsInGroupsOnly`), `filePath`? (absolute), `isVoice`? (false; the file, Ogg/Opus (AAC for Signal: the app converts it, Signal on iPhone plays no Ogg), is sent as a voice note: WhatsApp PTT, Telegram voice note, Signal voice message, Matrix MSC3245 voice) | `{msgId}`: the local id of the pending message, which arrives at once as `message.added` with `pending` (see Message) |
+| `messages.send` | `accountId`, `chatId`, `text`?, `quotedId`?, `quotedChatId`? (the chat of `quotedId` when it is another one: reply privately to a group message; WhatsApp links the reply to it, elsewhere the quote goes into the text as `> Name in Group: …`), `poll`? (`{question, options: [text], multiple}`, 2–12 options, without text or file; account capability `polls`, on Telegram in groups only: `pollsInGroupsOnly`), `filePath`? (absolute), `isVoice`? (false; the file, Ogg/Opus (AAC for Signal: the app converts it, Signal on iPhone plays no Ogg), is sent as a voice note: WhatsApp PTT, Telegram voice note, Signal voice message, Matrix MSC3245 voice) | `{msgId}`: the local id of the pending message, which arrives at once as `message.added` with `pending` (see Message) |
 | `messages.vote` | `accountId`, `chatId`, `msgId` (a poll), `optionIds` (`[]` takes the vote back; one option unless `multiple`) | `{}`; the poll arrives as `message.updated` |
 | `messages.resend` | `accountId`, `chatId`, `msgId` (a `failed` pending message) | `{}`, then `message.updated` |
 | `messages.edit` | `accountId`, `chatId`, `msgId`, `text` | `{}` (error 4 outside the edit window) |
