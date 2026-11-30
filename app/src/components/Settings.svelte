@@ -6,8 +6,9 @@
   braids is distributed under the GNU AGPL v3 license, see LICENSE for details.
 -->
 <script lang="ts">
-  import { Bell, Bug, ChevronLeft, Info, Keyboard, Lightbulb, Monitor, Moon, Pencil, Plus, RotateCcw, Settings as SettingsIcon, ShieldAlert, ShieldCheck, Sun, Trash2, Users, X } from '@lucide/svelte';
+  import { Bell, Bug, CircleHelp, ExternalLink, ChevronLeft, Info, Keyboard, Lightbulb, Monitor, Moon, Pencil, Plus, RotateCcw, Settings as SettingsIcon, ShieldAlert, ShieldCheck, Sun, Trash2, Users, X } from '@lucide/svelte';
   import * as api from '../lib/api';
+  import { errorTopic, openHelp } from '../lib/help';
   import { ACCOUNT_COLORS, protocolMeta } from '../lib/protocols';
   import {
     ACTIONS, GROUPS, addBinding, bindings, comboKeys, comboLabel, comboOf, isDefault, isMac, isUsableCombo, removeBinding, resetBindings, type Action,
@@ -233,6 +234,7 @@
           {#if s.id === 'about' && store.update}<span class="nav-dot" title={`braids ${store.update.version} is available`}></span>{/if}
         </button>
       {/each}
+      <button class="help-link" onclick={() => openHelp()}><CircleHelp size={16} />Help & FAQ<ExternalLink size={13} /></button>
     </nav>
     <div class="pane scroll">
       <button class="icon-btn close" aria-label="Close settings" onclick={close}><X size={18} /></button>
@@ -359,7 +361,7 @@
           </div>
         </div>
         {#if account.state === 'error' && account.error}
-          <div class="banner danger">{account.error}</div>
+          <div class="banner danger"><span>{account.error} <button class="link-btn" onclick={() => openHelp(errorTopic(account!.protocol, account!.error))}>What can I do?</button></span></div>
         {/if}
         <div class="field">
           <label for="acct-name">Display name</label>
@@ -456,6 +458,7 @@
               <button class="btn" onclick={() => reportBug().catch((e) => store.toastError(e))}><Bug size={16} />Report a bug</button>
               <button class="btn" onclick={() => api.openUrl(`${ISSUES}/new?template=feature_request.md`).catch((e) => store.toastError(e))}><Lightbulb size={16} />Suggest a feature</button>
               <button class="btn" onclick={() => api.openUrl(ISSUES).catch((e) => store.toastError(e))}>Known issues</button>
+              <button class="btn" onclick={() => openHelp()}><CircleHelp size={16} />Help & FAQ</button>
             </div>
           </div>
           <p>Free software under the GNU Affero General Public License v3.</p>
@@ -478,6 +481,8 @@
   nav button { display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 10px; border: 0; border-radius: var(--radius-md); background: none; text-align: left; font-size: 14px; color: var(--text); }
   nav button:hover { background: var(--hover); }
   nav button.active { background: var(--selected); font-weight: 600; }
+  .help-link { margin-top: auto; color: var(--text-2) !important; }
+  .help-link :global(svg:last-child) { margin-left: auto; color: var(--text-muted); }
   .nav-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); margin-left: auto; }
   .pane { flex: 1; padding: 20px 24px; position: relative; display: flex; flex-direction: column; gap: 4px; }
   .close { position: absolute; right: 12px; top: 12px; }

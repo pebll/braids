@@ -39,6 +39,15 @@ function check(cond, msg) {
   console.log(`ok - ${msg}`);
 }
 
+// the help entries the app links to exist on the website's help page
+{
+  const page = fs.readFileSync(path.join(appDir, '../site/help.html'), 'utf8');
+  const helpTs = fs.readFileSync(path.join(appDir, 'src/lib/help.ts'), 'utf8');
+  const topics = [...helpTs.slice(helpTs.indexOf('type HelpTopic'), helpTs.indexOf(';', helpTs.indexOf('type HelpTopic'))).matchAll(/'([a-z-]+)'/g)].map((m) => m[1]);
+  const missing = topics.filter((t) => !page.includes(`id="${t}"`));
+  check(topics.length >= 8 && !missing.length, `help page has every help topic${missing.length ? `, missing: ${missing.join(', ')}` : ''}`);
+}
+
 const confdir = fs.mkdtempSync(path.join(os.tmpdir(), 'braids-ui-'));
 const daemon = spawn(braidsd, ['--confdir', confdir], { stdio: ['ignore', 'ignore', 'inherit'] });
 process.env.BRAIDS_CONFDIR = confdir;

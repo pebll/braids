@@ -13,6 +13,7 @@
 <script lang="ts">
   import { ChevronLeft, ChevronRight, CircleAlert, LoaderCircle, Lock, RotateCw, TriangleAlert, X } from '@lucide/svelte';
   import { confirmNotice, protocolMeta, stepTitle } from '../lib/protocols';
+  import { errorTopic, openHelp } from '../lib/help';
   import { store } from '../lib/store.svelte';
   import { availableProtocols } from '../lib/visible';
   import AuthStep from './AuthStep.svelte';
@@ -135,7 +136,8 @@
         </div>
         <p class="note"><Lock size={13} />Credentials and messages are stored only on this computer.</p>
       {:else if setup && setup.done === 'failed'}
-        <div class="banner danger"><CircleAlert size={18} /><span><b>{setup.failMessage}</b>{#if setup.error && setup.error !== setup.failMessage}<br />{setup.error}{/if}</span></div>
+        <div class="banner danger"><CircleAlert size={18} /><span><b>{setup.failMessage}</b>{#if setup.error && setup.error !== setup.failMessage}<br />{setup.error}{/if}
+          <br /><button class="link-btn" onclick={() => openHelp(errorTopic(setup.protocol, setup.error || setup.failMessage, true))}>Help with signing in</button></span></div>
         <div class="foot">
           {#if inQueue}
             <button class="btn ghost" onclick={skip}>{next ? `Skip — on to ${protocolMeta(next).name}` : 'Skip'}</button>
@@ -160,13 +162,13 @@
         {#if setup.prompt && setup.prompt.step !== 'error'}
           {#if setup.prompt.step === 'qr' && meta?.linkHint}<p class="sub">{meta.linkHint}</p>{/if}
           {#if setup.error && setup.prompt.step !== 'input'}
-            <div class="banner danger"><CircleAlert size={18} /><span>{setup.error}</span></div>
+            <div class="banner danger"><CircleAlert size={18} /><span>{setup.error} <button class="link-btn" onclick={() => openHelp(errorTopic(setup.protocol, setup.error, true))}>Help</button></span></div>
           {/if}
           <AuthStep protocol={setup.protocol} prompt={setup.prompt} error={setup.prompt.step === 'input' ? setup.error : ''} working={setup.working}
             onSubmit={(v) => store.authInput({ setupId: setup.setupId }, setup.prompt!.field, v)}
             onCancel={inQueue ? skip : close} cancelLabel={inQueue ? 'Skip' : 'Cancel'} />
         {:else}
-          {#if setup.error}<div class="banner danger"><CircleAlert size={18} /><span>{setup.error}</span></div>{/if}
+          {#if setup.error}<div class="banner danger"><CircleAlert size={18} /><span>{setup.error} <button class="link-btn" onclick={() => openHelp(errorTopic(setup.protocol, setup.error, true))}>Help</button></span></div>{/if}
           <div class="connecting"><LoaderCircle size={18} class="spin" />Connecting to {meta?.name}…</div>
           <div class="foot"><button class="btn ghost" onclick={inQueue ? skip : close}>{inQueue ? 'Skip' : 'Cancel'}</button></div>
         {/if}

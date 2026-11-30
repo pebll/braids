@@ -28,6 +28,21 @@ export function helpUrl(topic?: HelpTopic): string {
   return topic ? `${HELP_URL}#${topic}` : HELP_URL;
 }
 
+const LOGIN_TOPICS: Record<string, HelpTopic> = {
+  Telegram: 'telegram-login',
+  WhatsAppMd: 'whatsapp-login',
+  Signal: 'signal-login',
+  Matrix: 'matrix-login',
+};
+
+// The FAQ entry for an error: a failed login (setup), or an account's error
+// at runtime (a session that ended needs a new login, else the connection).
+export function errorTopic(protocol: string, message: string, login = false): HelpTopic {
+  const relogin = /logged out|no longer valid|token|unlinked|log ?in again|link .* again|session/i.test(message);
+  if (login || relogin) return LOGIN_TOPICS[protocol] ?? 'login-failed';
+  return 'connection';
+}
+
 export function openHelp(topic?: HelpTopic) {
   api.openUrl(helpUrl(topic)).catch((e) => store.toastError(e));
 }

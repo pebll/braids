@@ -13,6 +13,8 @@ release workflow publishes the section of a version as its release notes.
 - Matrix: Settings → Accounts shows whether this device is verified, with
   "Enter recovery key"; after "Don’t ask again" a switch turns the recovery
   key question back on.
+- Help & FAQ page on the website, linked from Settings; login and
+  connection errors link to the matching entry. (#64, #65)
 
 ### Changed
 - First start: choose all the messengers you use, braids then logs in to
