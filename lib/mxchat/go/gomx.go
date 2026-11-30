@@ -138,6 +138,7 @@ type MxConn struct {
 	sentFiles map[id.EventID]string
 
 	reactionQueue []queuedReaction
+	calls         map[string]*callState // braids: per room and call id (gomx_calls.go)
 
 	backupKey     *backup.MegolmBackupKey
 	backupVersion id.KeyBackupVersion

@@ -323,6 +323,36 @@ func (p *peer) command(ctx context.Context, line string) (map[string]any, error)
 		}
 		return map[string]any{"event": resp.EventID}, nil
 
+	case "callinvite", "callanswer", "callreject", "callhangup":
+		// callinvite <room> <call id> [video]; callanswer|callreject <room> <call id>;
+		// callhangup <room> <call id> <reason> (VoIP v1 events, no media)
+		base := event.BaseCallEventContent{CallID: arg(2), PartyID: "peer", Version: "1"}
+		var content any
+		evtType := event.CallInvite
+		switch f[0] {
+		case "callinvite":
+			sdp := "v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n"
+			if arg(3) == "video" {
+				sdp += "m=video 9 UDP/TLS/RTP/SAVPF 96\r\n"
+			}
+			content = &event.CallInviteEventContent{BaseCallEventContent: base, Lifetime: 60000,
+				Offer: event.CallData{Type: "offer", SDP: sdp}}
+		case "callanswer":
+			evtType = event.CallAnswer
+			content = &event.CallAnswerEventContent{BaseCallEventContent: base, Answer: event.CallData{Type: "answer", SDP: "v=0\r\n"}}
+		case "callreject":
+			evtType = event.CallReject
+			content = &event.CallRejectEventContent{BaseCallEventContent: base}
+		case "callhangup":
+			evtType = event.CallHangup
+			content = &event.CallHangupEventContent{BaseCallEventContent: base, Reason: event.CallHangupReason(arg(3))}
+		}
+		resp, err := cli.SendMessageEvent(ctx, id.RoomID(arg(1)), evtType, content)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"event": resp.EventID}, nil
+
 	case "poll":
 		// poll <room> <question>|<answer>|<answer>...: answers get ids a0, a1, ...
 		parts := strings.Split(rest(2), "|")
