@@ -153,7 +153,23 @@ export function renderText(text: string, mentions: Record<string, string> = {}, 
     if (i % 2 === 1) {
       html += `<pre><code>${escapeHtml(parts[i].replace(/\n$/, ''))}</code></pre>`;
     } else if (parts[i]) {
-      html += parts[i].split('\n').map((line) => inline(line, mentions, selfId)).join('<br>');
+      // lines starting with "> " are a quote (as in Markdown; a private reply
+      // to a group message quotes it like this, #52)
+      const lines = parts[i].split('\n');
+      const out: string[] = [];
+      for (let j = 0; j < lines.length; j++) {
+        if (/^>( |$)/.test(lines[j])) {
+          const quote: string[] = [];
+          while (j < lines.length && /^>( |$)/.test(lines[j])) quote.push(inline(lines[j++].replace(/^> ?/, ''), mentions, selfId));
+          // the blank line ending a quote is the quote's margin
+          if (j < lines.length && lines[j] === '') j++;
+          j--;
+          out.push(`<blockquote>${quote.join('<br>')}</blockquote>`);
+        } else {
+          out.push(inline(lines[j], mentions, selfId) + (j < lines.length - 1 && !/^>( |$)/.test(lines[j + 1] ?? '') ? '<br>' : ''));
+        }
+      }
+      html += out.join('');
     }
   }
   return html;

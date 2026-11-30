@@ -2128,8 +2128,9 @@ std::string ChatModel::SendMessage(const std::string& p_AccountId, const std::st
         line = StrUtil::ToString(wline.substr(0, 200)) + "…";
       }
 
+      // (a blank line after it: in Markdown the next line would continue the quote)
       entry.text = "> " + GetContactName(p_AccountId, quoted->senderId) + " in " +
-                   GetContactName(p_AccountId, p_QuotedChatId) + ": " + line + "\n" + p_Text;
+                   GetContactName(p_AccountId, p_QuotedChatId) + ": " + line + "\n\n" + p_Text;
       entry.quotedId.clear();
     }
   }
@@ -2359,6 +2360,7 @@ json ChatModel::OutboxEntryToJson(const std::string& p_AccountId, const OutboxEn
   chatMessage.id = p_Entry.id;
   chatMessage.text = p_Entry.text;
   chatMessage.quotedId = p_Entry.quotedId;
+  chatMessage.quotedChatId = p_Entry.quotedChatId;
   chatMessage.quotedText = p_Entry.quotedText;
   chatMessage.quotedSender = p_Entry.quotedSender;
   chatMessage.poll = p_Entry.poll;
@@ -3339,7 +3341,8 @@ const ChatMessage* ChatModel::FindMessage(const std::string& p_AccountId, const 
   return (mit != cit->second.messages.end()) ? &mit->second : nullptr;
 }
 
-const ChatMessage* ChatModel::FindMessageInAnyChat(const std::string& p_AccountId, const std::string& p_MsgId)
+const ChatMessage* ChatModel::FindMessageInAnyChat(const std::string& p_AccountId, const std::string& p_MsgId,
+                                                   std::string* p_ChatId)
 {
   auto ait = m_Accounts.find(p_AccountId);
   if (ait == m_Accounts.end()) return nullptr;
@@ -3347,7 +3350,11 @@ const ChatMessage* ChatModel::FindMessageInAnyChat(const std::string& p_AccountI
   for (const auto& chat : ait->second.chats)
   {
     auto mit = chat.second.messages.find(p_MsgId);
-    if (mit != chat.second.messages.end()) return &mit->second;
+    if (mit != chat.second.messages.end())
+    {
+      if (p_ChatId != nullptr) *p_ChatId = chat.first;
+      return &mit->second;
+    }
   }
 
   return nullptr;
@@ -3390,6 +3397,14 @@ json ChatModel::MessageToJson(const std::string& p_AccountId, const std::string&
   json quoted;
   if (!p_ChatMessage.quotedId.empty())
   {
+    // the chat of the quoted message: another one for a private reply to a
+    // group message (the app opens it when the quote is clicked)
+    std::string quotedChatId = p_ChatMessage.quotedChatId.empty() ? p_ChatId : p_ChatMessage.quotedChatId;
+    if (p_ChatMessage.quotedChatId.empty() && (FindMessage(p_AccountId, p_ChatId, p_ChatMessage.quotedId) == nullptr))
+    {
+      FindMessageInAnyChat(p_AccountId, p_ChatMessage.quotedId, &quotedChatId);
+    }
+
     // protocols like Matrix send only the quoted id: take text and sender
     // from the quoted message, fetching it when it is not loaded
     std::string quotedText = p_ChatMessage.quotedText;
@@ -3429,6 +3444,7 @@ json ChatModel::MessageToJson(const std::string& p_AccountId, const std::string&
 
     quoted = json{
       { "id", p_ChatMessage.quotedId },
+      { "chatId", quotedChatId },
       { "text", quotedText },
       { "senderId", quotedSender },
       { "senderName", GetContactName(p_AccountId, quotedSender) },

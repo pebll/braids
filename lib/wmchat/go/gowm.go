@@ -1901,6 +1901,9 @@ func (handler *WmEventHandler) ProcessContextInfo(contextInfo *waE2E.ContextInfo
 	if contextInfo != nil {
 		if quotedId != nil {
 			*quotedId = contextInfo.GetStanzaID()
+			// braids: the quoted text (and, for a private reply to a group
+			// message, its group and sender) go with the message (gowm_quotes.go)
+			RememberQuote(handler.connId, contextInfo)
 		}
 
 		if (contextInfo.MentionedJID != nil) && (text != nil) {

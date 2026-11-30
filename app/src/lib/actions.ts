@@ -130,25 +130,27 @@ export function viewPicture(accountId: string, id: string, name: string): boolea
   return true;
 }
 
-// The private chat with a user: opened, or created first.
-export async function messagePrivately(accountId: string, userId: string) {
+// The private chat with a user: opened, or created first. Resolves with its
+// key ('' if it could not be opened): a Matrix or Signal chat has an id of
+// its own, not the user's.
+export async function messagePrivately(accountId: string, userId: string): Promise<string> {
   ui.infoOpen = ui.wide && ui.infoOpen;
   const key = chatKey(accountId, userId);
   try {
-    if (store.chats[key]) await store.openChat(key);
-    else await store.createChat(accountId, userId);
+    const opened = store.chats[key] ? (await store.openChat(key), key) : await store.createChat(accountId, userId);
     ui.focusComposer++;
+    return opened && store.current === opened ? opened : '';
   } catch (e) {
     store.toastError(e);
+    return '';
   }
 }
 
 // Replies to a group message in the private chat with its sender (#52): the
 // chat opens with the message quoted in the composer.
 export async function replyPrivately(m: Message) {
-  await messagePrivately(m.accountId, m.senderId);
-  const key = chatKey(m.accountId, m.senderId);
-  if (store.current !== key) return;
+  const key = await messagePrivately(m.accountId, m.senderId);
+  if (!key || key === chatKey(m.accountId, m.chatId)) return;
   ui.edit = null;
   ui.replyPrivately = key;
   ui.reply = m;

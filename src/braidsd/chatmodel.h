@@ -246,7 +246,8 @@ private:
   void Emit(const std::string& p_Method, const json& p_Params);
 
   std::string GetContactName(const std::string& p_AccountId, const std::string& p_ContactId);
-  const ChatMessage* FindMessageInAnyChat(const std::string& p_AccountId, const std::string& p_MsgId);
+  const ChatMessage* FindMessageInAnyChat(const std::string& p_AccountId, const std::string& p_MsgId,
+                                          std::string* p_ChatId = nullptr);
   json ChatToJson(const std::string& p_AccountId, const ChatInfo& p_ChatInfo);
   json MessageToJson(const std::string& p_AccountId, const std::string& p_ChatId, const ChatMessage& p_ChatMessage);
   json PollToJson(const std::string& p_AccountId, const ChatMessage& p_ChatMessage);

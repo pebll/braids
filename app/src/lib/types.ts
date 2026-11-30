@@ -79,7 +79,8 @@ export interface Message {
   isDeleted: boolean;
   isPinned: boolean;
   hasMention: boolean;
-  quoted: { id: string; text: string; senderId: string; senderName: string } | null;
+  // chatId: the quoted message's chat (another one for a private reply to a group message)
+  quoted: { id: string; chatId?: string; text: string; senderId: string; senderName: string } | null;
   file: FileRef | null;
   reactions: { counts: Record<string, number>; senders: Record<string, string>; own: string };
   mentions: Record<string, string>;

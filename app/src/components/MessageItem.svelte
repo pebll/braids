@@ -146,6 +146,30 @@
       .catch((e) => store.toastError(e));
   }
 
+  // a private reply quotes a group message (#52): the quote opens the group
+  const quoteElsewhere = $derived(!!m.quoted?.chatId && m.quoted.chatId !== m.chatId);
+  const quoteChatName = $derived.by(() => {
+    const c = m.quoted?.chatId ? store.chats[chatKey(m.accountId, m.quoted.chatId)] : undefined;
+    return c ? store.chatName(c) : 'the group';
+  });
+
+  function openQuote() {
+    const q = m.quoted;
+    if (!q) return;
+    if (!quoteElsewhere) {
+      onJump(q.id);
+      return;
+    }
+    const key = chatKey(m.accountId, q.chatId!);
+    if (!store.chats[key]) {
+      store.toast('The group of this message is not in your chat list.');
+      return;
+    }
+    store.openChat(key).then(() => {
+      ui.jumpRequest = { chatKey: key, msgId: q.id };
+    }).catch((e) => store.toastError(e));
+  }
+
   function reply() {
     ui.edit = null;
     ui.reply = m;
@@ -312,7 +336,8 @@
       {/if}
 
       {#if m.quoted}
-        <button class="quote" onclick={() => onJump(m.quoted!.id)} style:--q={senderColor(m.quoted.senderId)}>
+        <button class="quote" onclick={openQuote} style:--q={senderColor(m.quoted.senderId)}
+          title={quoteElsewhere ? `Show in ${quoteChatName}` : undefined}>
           <span class="q-name">{m.quoted.senderId === account.selfId ? 'You' : m.quoted.senderName || m.quoted.senderId}</span>
           <span class="q-text">{store.quotedText(m)}</span>
         </button>

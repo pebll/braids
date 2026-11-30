@@ -49,12 +49,16 @@ std::string DuChat::GetProfileId() const
   return m_ProfileId;
 }
 
+// braids tests: "/replyprivately on|off" - private replies linked to the
+// group message (like WhatsApp) or with the quote in the text (default)
+static bool s_ReplyPrivately = false;
+
 bool DuChat::HasFeature(ProtocolFeature p_ProtocolFeature) const
 {
   static int customFeatures =
     FeatureAutoGetContactsOnLogin | FeatureEditMessagesAnytime | FeatureAvatars | FeatureDescriptions | FeatureJoinChat |
     FeatureCreateGroup | FeaturePinMessage | FeaturePolls | FeatureEditMembers;
-  return (p_ProtocolFeature & customFeatures);
+  return (p_ProtocolFeature & (customFeatures | (s_ReplyPrivately ? FeatureReplyPrivately : 0)));
 }
 
 // groups made with CreateGroupRequest: chat id -> member ids
@@ -752,6 +756,11 @@ void DuChat::PerformRequest(std::shared_ptr<RequestMessage> p_RequestMessage)
           pingMessages->chatId = pingChatId;
           pingMessages->chatMessages = { ping };
           m_MessageHandler(pingMessages);
+        }
+
+        if (StrUtil::StartsWith(chatMessage.text, "/replyprivately "))
+        {
+          s_ReplyPrivately = (chatMessage.text == "/replyprivately on");
         }
 
         // braids tests: "/call <chatId> <voice|video> <status> <seconds> [out]"

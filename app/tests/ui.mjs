@@ -1165,6 +1165,25 @@ try {
   check(true, 'call: lines in the chat, missed in the accent color, outgoing with its length');
   await shot('calls');
 
+  // reply privately linked to the group message (WhatsApp-like): the quote
+  // opens the group at the message (#52)
+  await dummyCommand('/replyprivately on');
+  await officeRow.click();
+  await page.locator('.conv header', { hasText: 'The Office' }).waitFor();
+  await dwightMsg.locator('.bubble').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Reply privately to Dwight' }).click();
+  await page.locator('.conv header', { hasText: 'Dwight' }).waitFor();
+  await composer.fill('linked private reply');
+  await composer.press('Enter');
+  const linked = page.locator('.msg.own', { hasText: 'linked private reply' }).last();
+  await linked.locator('.quote').waitFor();
+  check((await linked.locator('.quote').getAttribute('title')) === 'Show in The Office' && !(await linked.textContent()).includes('Dwight in The Office:'),
+    'reply privately (linked): a quote box, not text');
+  await linked.locator('.quote').click();
+  await page.locator('.conv header', { hasText: 'The Office' }).waitFor();
+  check(true, 'reply privately (linked): the quote opens the group');
+  await dummyCommand('/replyprivately off');
+
 
   // favorites pinned at the top instead of their own folder
   await page.keyboard.press('Control+,');

@@ -301,6 +301,20 @@ func (p *peer) command(ctx context.Context, line string) (map[string]any, error)
 		}
 		return map[string]any{"room": resp.RoomID}, nil
 
+	case "displayname":
+		// displayname <name...>
+		if err := cli.SetDisplayName(ctx, rest(1)); err != nil {
+			return nil, err
+		}
+		return map[string]any{}, nil
+
+	case "invite":
+		// invite <room> <user>
+		if _, err := cli.InviteUser(ctx, id.RoomID(arg(1)), &mautrix.ReqInviteUser{UserID: id.UserID(arg(2))}); err != nil {
+			return nil, err
+		}
+		return map[string]any{}, nil
+
 	case "join":
 		_, err := cli.JoinRoomByID(ctx, id.RoomID(arg(1)))
 		return nil, err

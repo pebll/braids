@@ -329,7 +329,9 @@ class Store {
     if (m.system) return this.systemLine(m);
     if (m.call) return callText(m);
     if (m.poll) return `📊 ${m.poll.question}`;
-    const text = plainText(m.text);
+    // the answer, not the quote above it ("> ..." lines, e.g. a private reply)
+    const own = m.text.replace(/^(>( [^\n]*)?(\n|$))+\n?/, '');
+    const text = plainText(own.trim() ? own : m.text);
     if (m.file) {
       const label = fileLabel(m);
       if (text) return `${label}: ${text}`;
@@ -844,7 +846,9 @@ class Store {
     this.current = '';
   }
 
-  async createChat(accountId: string, userId: string): Promise<void> {
+  // Creates (or finds) the private chat with a user and opens it; resolves
+  // with its key ('' if none came): not always the user id (Matrix rooms)
+  async createChat(accountId: string, userId: string): Promise<string> {
     const created = new Promise<string>((resolve) => {
       this.pendingCreated = resolve;
       setTimeout(() => resolve(''), 15000);
@@ -857,6 +861,7 @@ class Store {
       for (let i = 0; i < 20 && !this.chats[key]; i++) await new Promise((r) => setTimeout(r, 100));
       await this.openChat(key);
     }
+    return key;
   }
 
   // Joins a group by invite link / address and opens it; throws with the
