@@ -207,6 +207,44 @@ static std::string SystemText(const ChatMessage& p_ChatMessage)
   return StrUtil::Join(phrases, "; ");
 }
 
+// Calls arrive from the protocols as "[Call:<voice|video>:<status>:<seconds>]"
+// (status: answered, missed, declined, cancelled, failed, ringing). Unlike
+// group events they are messages: a missed call is unread and notifies (#51).
+struct CallInfo
+{
+  std::string kind;
+  std::string status;
+  int64_t durationSec = 0;
+};
+
+static bool ParseCall(const std::string& p_Text, CallInfo& p_Call)
+{
+  static const std::string s_Prefix = "[Call:";
+  if ((p_Text.size() < s_Prefix.size() + 2) || !StrUtil::StartsWith(p_Text, s_Prefix) || (p_Text.back() != ']')) return false;
+
+  const std::vector<std::string> parts =
+    StrUtil::Split(p_Text.substr(s_Prefix.size(), p_Text.size() - s_Prefix.size() - 1), ':');
+  if ((parts.size() != 3) || ((parts[0] != "voice") && (parts[0] != "video")) || parts[1].empty()) return false;
+
+  for (char c : parts[2])
+  {
+    if ((c < '0') || (c > '9')) return false;
+  }
+
+  p_Call.kind = parts[0];
+  p_Call.status = parts[1];
+  p_Call.durationSec = parts[2].empty() ? 0 : std::stoll(parts[2].substr(0, 9));
+  return true;
+}
+
+static json CallToJson(const ChatMessage& p_ChatMessage)
+{
+  CallInfo call;
+  if (!p_ChatMessage.fileInfo.empty() || !ParseCall(p_ChatMessage.text, call)) return json();
+
+  return json{ { "kind", call.kind }, { "status", call.status }, { "durationSec", call.durationSec } };
+}
+
 static bool HasPerMessageReadReceipts(const std::string& p_ProtocolName)
 {
   return (p_ProtocolName == "WhatsAppMd") || (p_ProtocolName == "Signal");
@@ -1504,6 +1542,16 @@ void ChatModel::MaybeNotify(const std::string& p_AccountId, const std::string& p
   // group events (joined, left, ...) are not worth a notification
   if (!SystemText(p_ChatMessage).empty()) return;
 
+  // calls: only the missed ones (the phone rang for the others)
+  std::string text = p_ChatMessage.poll.empty() ? p_ChatMessage.text : "📊 " + PollQuestion(p_ChatMessage.poll);
+  CallInfo call;
+  if (p_ChatMessage.fileInfo.empty() && ParseCall(p_ChatMessage.text, call))
+  {
+    if ((call.status != "missed") && (call.status != "cancelled") && (call.status != "ringing")) return;
+
+    text = std::string(call.status == "ringing" ? "Incoming " : "Missed ") + call.kind + " call";
+  }
+
   auto cit = account.chatInfos.find(p_ChatId);
   if (cit != account.chatInfos.end())
   {
@@ -1522,8 +1570,7 @@ void ChatModel::MaybeNotify(const std::string& p_AccountId, const std::string& p
     { "senderName", GetContactName(p_AccountId, p_ChatMessage.senderId) },
     { "isGroup", isGroup },
     { "hasMention", p_ChatMessage.hasMention },
-    { "text", p_ChatMessage.poll.empty() ? p_ChatMessage.text
-                                         : "📊 " + PollQuestion(p_ChatMessage.poll) },
+    { "text", text },
     { "hasFile", !p_ChatMessage.fileInfo.empty() },
   });
 }
@@ -3491,6 +3538,7 @@ json ChatModel::MessageToJson(const std::string& p_AccountId, const std::string&
     { "system", SystemText(p_ChatMessage) },
     { "link", p_ChatMessage.link },
     { "poll", PollToJson(p_AccountId, p_ChatMessage) },
+    { "call", CallToJson(p_ChatMessage) },
   };
 }
 

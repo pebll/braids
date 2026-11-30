@@ -1148,6 +1148,23 @@ try {
   await page.locator('.conv header', { hasText: 'The Office' }).waitFor();
   check(await page.locator('.composer .ctx-title').count() === 0, 'reply privately: not carried back to the group');
 
+  // calls (#51): a missed call makes the chat unread, a call line in the chat
+  const dummyCommand = (text) => page.evaluate(async (text) => {
+    const call = async (method, params) => (await (await fetch('/__braids/call', { method: 'POST', body: JSON.stringify({ method, params }) })).json()).result;
+    const accounts = await call('accounts.list', {});
+    await call('messages.send', { accountId: accounts[0].accountId, chatId: 'Michael_0', text });
+  }, text);
+  await dummyCommand('/call Oscar_0 voice missed 0');
+  const oscarRow = page.locator('.chatlist .row', { has: page.locator('.name', { hasText: /^Oscar$/ }) });
+  await oscarRow.locator('.preview', { hasText: 'Missed voice call' }).waitFor();
+  check((await oscarRow.getAttribute('class')).includes('unread'), 'call: a missed call makes the chat unread, preview "Missed voice call"');
+  await dummyCommand('/call Oscar_0 video answered 133 out');
+  await oscarRow.click();
+  await page.locator('.call-line.missed', { hasText: 'Missed voice call' }).waitFor();
+  await page.locator('.call-line.own', { hasText: 'Outgoing video call · 2:13' }).waitFor();
+  check(true, 'call: lines in the chat, missed in the accent color, outgoing with its length');
+  await shot('calls');
+
 
   // favorites pinned at the top instead of their own folder
   await page.keyboard.press('Control+,');

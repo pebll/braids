@@ -334,6 +334,18 @@ def main():
         expect_error(lambda: d.call("chats.createGroup", {"accountId": account_id, "name": " ", "userIds": ["Jim_0"]}),
                      -32602, "group without a name rejected")
 
+        # calls (#51): "[Call:...]" from the protocol as a call field; a missed
+        # call is an unread message with a notification, answered ones are not
+        d.call("messages.send", {"accountId": account_id, "chatId": "Michael_0", "text": "/call Kevin_0 video missed 0"})
+        missed = d.wait_event("message.added", lambda p: p["chatId"] == "Kevin_0" and p.get("call"))
+        check(missed["call"] == {"kind": "video", "status": "missed", "durationSec": 0} and not missed["system"],
+              "call: kind, status, length")
+        note = d.wait_event("notification", lambda p: p["chatId"] == "Kevin_0")
+        check(note["text"] == "Missed video call", "call: notification for a missed call")
+        d.call("messages.send", {"accountId": account_id, "chatId": "Michael_0", "text": "/call Kevin_0 voice answered 133 out"})
+        out = d.wait_event("message.added", lambda p: p["chatId"] == "Kevin_0" and (p.get("call") or {}).get("durationSec") == 133)
+        check(out["isOutgoing"] and out["call"]["status"] == "answered", "call: outgoing, answered")
+
         # reply privately (#52): Dummy cannot link to the group message, so
         # the quote goes into the text
         office_msgs = d.call("messages.get", {"accountId": account_id, "chatId": "The Office_0", "limit": 30})["messages"]

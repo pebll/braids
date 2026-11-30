@@ -86,6 +86,9 @@ export interface Message {
   link: string;
   system: string; // group event ("joined", "added Pam"), shown as a line; '' for messages
   poll: Poll | null;
+  // a call (#51): status answered, missed, declined, cancelled, failed or
+  // ringing (outcome not known); durationSec when answered
+  call?: { kind: 'voice' | 'video'; status: string; durationSec: number } | null;
   // own message not yet with the messenger (braids' outbox, id "braids-out-…")
   pending?: 'waiting' | 'sending' | 'failed';
 }

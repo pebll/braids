@@ -22,6 +22,32 @@ export function chatKey(accountId: string, chatId: string): string {
   return `${accountId}\u0001${chatId}`;
 }
 
+// A call as a line: "Missed voice call", "Outgoing video call · 2:13",
+// "Voice call · 0:45" (an answered incoming one) (#51)
+export function callText(m: Message): string {
+  const c = m.call;
+  if (!c) return '';
+  const kind = c.kind === 'video' ? 'video call' : 'voice call';
+  const Kind = kind.charAt(0).toUpperCase() + kind.slice(1);
+  const length = c.durationSec > 0 ? ` · ${Math.floor(c.durationSec / 60)}:${String(c.durationSec % 60).padStart(2, '0')}` : '';
+  if (m.isOutgoing) {
+    if (c.status === 'answered') return `Outgoing ${kind}${length}`;
+    if (c.status === 'declined') return `Outgoing ${kind} · declined`;
+    if (c.status === 'cancelled') return `Cancelled ${kind}`;
+    if (c.status === 'failed') return `Outgoing ${kind} · failed`;
+    return `Outgoing ${kind} · no answer`;
+  }
+  if (c.status === 'answered') return `${Kind}${length}`;
+  if (c.status === 'declined') return `Declined ${kind}`;
+  if (c.status === 'ringing') return `Incoming ${kind}`;
+  return `Missed ${kind}`;
+}
+
+// A missed incoming call: shown in the accent color
+export function isMissedCall(m: Message): boolean {
+  return !!m.call && !m.isOutgoing && m.call.status !== 'answered' && m.call.status !== 'ringing';
+}
+
 export function splitKey(key: string): [string, string] {
   const i = key.indexOf('\u0001');
   return [key.slice(0, i), key.slice(i + 1)];
@@ -300,6 +326,7 @@ class Store {
     if (!m) return '';
     if (m.isDeleted) return 'Message deleted';
     if (m.system) return this.systemLine(m);
+    if (m.call) return callText(m);
     if (m.poll) return `📊 ${m.poll.question}`;
     const text = plainText(m.text);
     if (m.file) {

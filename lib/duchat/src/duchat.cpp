@@ -754,6 +754,32 @@ void DuChat::PerformRequest(std::shared_ptr<RequestMessage> p_RequestMessage)
           m_MessageHandler(pingMessages);
         }
 
+        // braids tests: "/call <chatId> <voice|video> <status> <seconds> [out]"
+        // - a call in that chat ("[Call:...]", see ChatModel), from the other
+        // person or ("out") from self; sent from another chat like /ping
+        if (StrUtil::StartsWith(chatMessage.text, "/call "))
+        {
+          const std::vector<std::string> args = StrUtil::Split(chatMessage.text.substr(6), ' ');
+          if (args.size() >= 4)
+          {
+            const std::string callChatId = args[0];
+            ChatMessage call;
+            call.id = "call_" + std::to_string(now);
+            call.isOutgoing = (args.size() > 4) && (args[4] == "out");
+            call.senderId = call.isOutgoing ? GetSelfId() : callChatId;
+            call.text = "[Call:" + args[1] + ":" + args[2] + ":" + args[3] + "]";
+            call.timeSent = now + 1;
+            call.isRead = call.isOutgoing;
+            s_Messages[callChatId].insert(s_Messages[callChatId].begin(), call);
+
+            std::shared_ptr<NewMessagesNotify> callMessages = std::make_shared<NewMessagesNotify>(m_ProfileId);
+            callMessages->success = true;
+            callMessages->chatId = callChatId;
+            callMessages->chatMessages = { call };
+            m_MessageHandler(callMessages);
+          }
+        }
+
       }
       break;
 
