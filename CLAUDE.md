@@ -143,8 +143,11 @@ Scheduled-later features are in `doc/BACKLOG.md`.
   (`MatchOutboxEcho`). Dummy: `/offline N`, `/fail` for tests.
 - Reconnect: `ReconnectRequest` / `accounts.reconnect`, called by the app on
   wake (timer gap) and when the network returns.
-- Media: WebKitGTK does not play media from the `asset:` protocol; videos and
-  audio go through blob URLs (`app/src/lib/media.ts`, `use:mediaSrc`).
+- Media: WebKitGTK does not play media from the `asset:` protocol, and from
+  blob URLs it decodes corrupted data (#55); videos and audio come over HTTP
+  from the Rust shell (`src-tauri/src/mediaserver.rs`: 127.0.0.1, token,
+  range requests, home/tmp only) via `use:mediaSrc` (`app/src/lib/media.ts`,
+  blob URLs only as fallback).
 - Polls: `ChatMessage.poll` (JSON), `VotePollRequest`, `NewPollNotify`
   (protocol.h). Telegram counts votes on its server (`counts`); for the
   others braidsd counts each vote (`ChatMessage.pollVotes`, cache columns
@@ -163,6 +166,18 @@ Scheduled-later features are in `doc/BACKLOG.md`.
   comes to the front; the opener plugin is the fallback.
 - Matrix invites: `ChatInfo.isInvite` (mxchat `RoomInfo.IsInvite`), API
   `chat.isInvite`; the app shows `InviteBar`, `messages.send` refuses.
+- Calls (#51): protocols send `[Call:<voice|video|call>:<status>:<seconds>]`
+  texts, braidsd's `ParseCall` makes the message's `call` field (not a
+  group event: missed calls are unread and notify). WhatsApp/Signal call
+  messages made locally have ids `call:…` (no receipts sent). Dummy:
+  `/call <chatId> <kind> <status> <seconds> [out]`; Matrix test peer:
+  `callinvite`, `callanswer`, `callreject`, `callhangup`.
+- Reply privately (#52): `messages.send quotedChatId`, `ChatMessage.quotedChatId`,
+  `FeatureReplyPrivately` (WhatsApp: `ContextInfo.RemoteJID`); without it the
+  quote goes into the text.
+- Matrix sync: each sync runs in its own context (`MxConn.syncCancel`),
+  cancelled by `MxReconnect` and a watchdog (`syncStuckAfter`), because
+  mautrix's `StopSync` only acts after a successful sync.
 - Group members: `EditMembersRequest` / `EditMembersNotify` (protocol.h,
   `FeatureEditMembers`, Matrix only: invite / kick), API `members.add`,
   `members.remove`, `members.edited`; `NewGroupMembersNotify.canAdd` /

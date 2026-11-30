@@ -397,6 +397,17 @@ try {
   await page.locator('.lightbox img').waitFor();
   check(true, 'viewer switches from a video to the images');
   await page.keyboard.press('Escape');
+  // setting: videos in the system's video player (#55)
+  await page.keyboard.press('Control+,');
+  await page.getByRole('switch', { name: 'Play videos in your video player' }).click();
+  await page.keyboard.press('Escape');
+  const popup = page.waitForEvent('popup');
+  await clip.click();
+  await (await popup).close();
+  check(await page.locator('.lightbox').count() === 0, 'setting: a video opens in the video player, not the viewer');
+  await page.keyboard.press('Control+,');
+  await page.getByRole('switch', { name: 'Play videos in your video player' }).click();
+  await page.keyboard.press('Escape');
 
   // recording a voice message: mic when the box is empty, cancel and send
   await composer.fill('');
@@ -1117,6 +1128,62 @@ try {
   await page.keyboard.press('Control+a');
   check(await page.locator('.chatlist').count() === 1, 'narrow: folder shortcuts show the list');
   await page.setViewportSize({ width: 1440, height: 900 });
+
+  // reply privately (#52): the private chat opens with the group message quoted;
+  // Dummy cannot link to it, so the quote goes into the text
+  // (late in the test: Dwight's chat preview then mentions The Office)
+  const officeRow = page.locator('.chatlist .row', { has: page.locator('.name', { hasText: /^The Office$/ }) });
+  await officeRow.click();
+  await page.locator('.conv header', { hasText: 'The Office' }).waitFor();
+  const dwightMsg = page.locator('.msg:not(.own)', { has: page.locator('.sender', { hasText: 'Dwight' }) }).last();
+  await dwightMsg.locator('.bubble').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Reply privately to Dwight' }).click();
+  await page.locator('.conv header', { hasText: 'Dwight' }).waitFor();
+  check((await page.locator('.composer .ctx-title').textContent()) === 'Replying privately to Dwight · The Office', 'reply privately: the group message quoted in the private chat');
+  await composer.fill('about the headhunter');
+  await composer.press('Enter');
+  await page.locator('.msg.own', { hasText: 'about the headhunter' }).waitFor();
+  check((await page.locator('.msg.own').last().textContent()).includes('Dwight in The Office:'), 'reply privately: the quote goes with the message');
+  await officeRow.click();
+  await page.locator('.conv header', { hasText: 'The Office' }).waitFor();
+  check(await page.locator('.composer .ctx-title').count() === 0, 'reply privately: not carried back to the group');
+
+  // calls (#51): a missed call makes the chat unread, a call line in the chat
+  const dummyCommand = (text) => page.evaluate(async (text) => {
+    const call = async (method, params) => (await (await fetch('/__braids/call', { method: 'POST', body: JSON.stringify({ method, params }) })).json()).result;
+    const accounts = await call('accounts.list', {});
+    await call('messages.send', { accountId: accounts[0].accountId, chatId: 'Michael_0', text });
+  }, text);
+  await dummyCommand('/call Oscar_0 voice missed 0');
+  const oscarRow = page.locator('.chatlist .row', { has: page.locator('.name', { hasText: /^Oscar$/ }) });
+  await oscarRow.locator('.preview', { hasText: 'Missed voice call' }).waitFor();
+  check((await oscarRow.getAttribute('class')).includes('unread'), 'call: a missed call makes the chat unread, preview "Missed voice call"');
+  await dummyCommand('/call Oscar_0 video answered 133 out');
+  await oscarRow.click();
+  await page.locator('.call-line.missed', { hasText: 'Missed voice call' }).waitFor();
+  await page.locator('.call-line.own', { hasText: 'Outgoing video call · 2:13' }).waitFor();
+  check(true, 'call: lines in the chat, missed in the accent color, outgoing with its length');
+  await shot('calls');
+
+  // reply privately linked to the group message (WhatsApp-like): the quote
+  // opens the group at the message (#52)
+  await dummyCommand('/replyprivately on');
+  await officeRow.click();
+  await page.locator('.conv header', { hasText: 'The Office' }).waitFor();
+  await dwightMsg.locator('.bubble').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Reply privately to Dwight' }).click();
+  await page.locator('.conv header', { hasText: 'Dwight' }).waitFor();
+  await composer.fill('linked private reply');
+  await composer.press('Enter');
+  const linked = page.locator('.msg.own', { hasText: 'linked private reply' }).last();
+  await linked.locator('.quote').waitFor();
+  check((await linked.locator('.quote').getAttribute('title')) === 'Show in The Office' && !(await linked.textContent()).includes('Dwight in The Office:'),
+    'reply privately (linked): a quote box, not text');
+  await linked.locator('.quote').click();
+  await page.locator('.conv header', { hasText: 'The Office' }).waitFor();
+  check(true, 'reply privately (linked): the quote opens the group');
+  await dummyCommand('/replyprivately off');
+
 
   // favorites pinned at the top instead of their own folder
   await page.keyboard.press('Control+,');

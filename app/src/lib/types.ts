@@ -79,13 +79,17 @@ export interface Message {
   isDeleted: boolean;
   isPinned: boolean;
   hasMention: boolean;
-  quoted: { id: string; text: string; senderId: string; senderName: string } | null;
+  // chatId: the quoted message's chat (another one for a private reply to a group message)
+  quoted: { id: string; chatId?: string; text: string; senderId: string; senderName: string } | null;
   file: FileRef | null;
   reactions: { counts: Record<string, number>; senders: Record<string, string>; own: string };
   mentions: Record<string, string>;
   link: string;
   system: string; // group event ("joined", "added Pam"), shown as a line; '' for messages
   poll: Poll | null;
+  // a call (#51): status answered, missed, declined, cancelled, failed or
+  // ringing (outcome not known); durationSec when answered
+  call?: { kind: 'voice' | 'video' | 'call'; status: string; durationSec: number } | null;
   // own message not yet with the messenger (braids' outbox, id "braids-out-…")
   pending?: 'waiting' | 'sending' | 'failed';
 }

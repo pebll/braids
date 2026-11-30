@@ -3623,7 +3623,29 @@ void TgChat::Impl::TdMessageContentConvert(td::td_api::MessageContent& p_TdMessa
   }
   else if (p_TdMessageContent.get_id() == td::td_api::messageCall::ID)
   {
-    p_Text = "[Call]";
+    // braids: "[Call:<voice|video>:<status>:<seconds>]" (ChatModel, #51)
+    auto& messageCall = static_cast<td::td_api::messageCall&>(p_TdMessageContent);
+    std::string status = "cancelled";
+    const int32_t reason = messageCall.discard_reason_ ? messageCall.discard_reason_->get_id() : 0;
+    if ((messageCall.duration_ > 0) || (reason == td::td_api::callDiscardReasonUpgradeToGroupCall::ID))
+    {
+      status = "answered";
+    }
+    else if (reason == td::td_api::callDiscardReasonMissed::ID)
+    {
+      status = "missed";
+    }
+    else if (reason == td::td_api::callDiscardReasonDeclined::ID)
+    {
+      status = "declined";
+    }
+    else if (reason == td::td_api::callDiscardReasonDisconnected::ID)
+    {
+      status = "failed";
+    }
+
+    p_Text = std::string("[Call:") + (messageCall.is_video_ ? "video" : "voice") + ":" + status + ":" +
+             std::to_string((messageCall.duration_ > 0) ? messageCall.duration_ : 0) + "]";
   }
   else if (p_TdMessageContent.get_id() == td::td_api::messageContact::ID)
   {

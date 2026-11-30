@@ -22,6 +22,33 @@ export function chatKey(accountId: string, chatId: string): string {
   return `${accountId}\u0001${chatId}`;
 }
 
+// A call as a line: "Missed voice call", "Outgoing video call · 2:13",
+// "Voice call · 0:45" (an answered incoming one) (#51)
+export function callText(m: Message): string {
+  const c = m.call;
+  if (!c) return '';
+  // 'call': the messenger does not tell the type (Signal)
+  const kind = c.kind === 'video' ? 'video call' : c.kind === 'voice' ? 'voice call' : 'call';
+  const Kind = kind.charAt(0).toUpperCase() + kind.slice(1);
+  const length = c.durationSec > 0 ? ` · ${Math.floor(c.durationSec / 60)}:${String(c.durationSec % 60).padStart(2, '0')}` : '';
+  if (m.isOutgoing) {
+    if (c.status === 'answered') return `Outgoing ${kind}${length}`;
+    if (c.status === 'declined') return `Outgoing ${kind} · declined`;
+    if (c.status === 'cancelled') return `Cancelled ${kind}`;
+    if (c.status === 'failed') return `Outgoing ${kind} · failed`;
+    return `Outgoing ${kind} · no answer`;
+  }
+  if (c.status === 'answered') return `${Kind}${length}`;
+  if (c.status === 'declined') return `Declined ${kind}`;
+  if (c.status === 'ringing') return `Incoming ${kind}`;
+  return `Missed ${kind}`;
+}
+
+// A missed incoming call: shown in the accent color
+export function isMissedCall(m: Message): boolean {
+  return !!m.call && !m.isOutgoing && m.call.status !== 'answered' && m.call.status !== 'ringing';
+}
+
 export function splitKey(key: string): [string, string] {
   const i = key.indexOf('\u0001');
   return [key.slice(0, i), key.slice(i + 1)];
@@ -300,8 +327,11 @@ class Store {
     if (!m) return '';
     if (m.isDeleted) return 'Message deleted';
     if (m.system) return this.systemLine(m);
+    if (m.call) return callText(m);
     if (m.poll) return `📊 ${m.poll.question}`;
-    const text = plainText(m.text);
+    // the answer, not the quote above it ("> ..." lines, e.g. a private reply)
+    const own = m.text.replace(/^(>( [^\n]*)?(\n|$))+\n?/, '');
+    const text = plainText(own.trim() ? own : m.text);
     if (m.file) {
       const label = fileLabel(m);
       if (text) return `${label}: ${text}`;
@@ -816,7 +846,9 @@ class Store {
     this.current = '';
   }
 
-  async createChat(accountId: string, userId: string): Promise<void> {
+  // Creates (or finds) the private chat with a user and opens it; resolves
+  // with its key ('' if none came): not always the user id (Matrix rooms)
+  async createChat(accountId: string, userId: string): Promise<string> {
     const created = new Promise<string>((resolve) => {
       this.pendingCreated = resolve;
       setTimeout(() => resolve(''), 15000);
@@ -829,6 +861,7 @@ class Store {
       for (let i = 0; i < 20 && !this.chats[key]; i++) await new Promise((r) => setTimeout(r, 100));
       await this.openChat(key);
     }
+    return key;
   }
 
   // Joins a group by invite link / address and opens it; throws with the

@@ -262,6 +262,10 @@
           <button class="toggle" role="switch" aria-checked={settings.enterSends} aria-label="Enter sends" onclick={() => set('enterSends', !settings.enterSends)}></button>
         </div>
         <div class="row">
+          <div class="row-text"><b>Play videos in your video player</b><span>Instead of inside braids, e.g. when videos stutter or crash here.</span></div>
+          <button class="toggle" role="switch" aria-checked={settings.videosExternal} aria-label="Play videos in your video player" onclick={() => set('videosExternal', !settings.videosExternal)}></button>
+        </div>
+        <div class="row">
           <div class="row-text"><b>Link previews</b><span>Show the title and picture of linked pages. braids loads them from this computer, so the site sees your IP address.</span></div>
           <button class="toggle" role="switch" aria-checked={settings.linkPreviews} aria-label="Link previews" onclick={() => set('linkPreviews', !settings.linkPreviews)}></button>
         </div>

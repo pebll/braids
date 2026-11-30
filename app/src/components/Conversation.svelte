@@ -11,14 +11,14 @@
   revealed while scrolling up), so long chats stay fast.
 -->
 <script lang="ts">
-  import { ArrowDown, ChevronLeft, ChevronUp, EllipsisVertical, Lock, PanelRight, Pin, Plus, Search, Upload, X } from '@lucide/svelte';
+  import { ArrowDown, ChevronLeft, ChevronUp, EllipsisVertical, Lock, PanelRight, PhoneIncoming, PhoneMissed, PhoneOutgoing, Pin, Plus, Search, Upload, Video, X } from '@lucide/svelte';
   import { onDestroy, tick, untrack } from 'svelte';
   import { chatMenu } from '../lib/actions';
   import * as api from '../lib/api';
-  import { dayLabel, isSameDay, lastSeen, startOfDay } from '../lib/format';
+  import { dayLabel, isSameDay, lastSeen, startOfDay, timeOfDay } from '../lib/format';
   import { hint } from '../lib/keybinds.svelte';
   import { settings } from '../lib/settings.svelte';
-  import { splitKey, store } from '../lib/store.svelte';
+  import { callText, isMissedCall, splitKey, store } from '../lib/store.svelte';
   import type { Message } from '../lib/types';
   import { ui } from '../lib/ui.svelte';
   import Avatar from './Avatar.svelte';
@@ -485,7 +485,12 @@
             {#if list?.firstUnreadId === m.id}
               <div class="unread-marker" role="separator" data-unread-marker><span></span><b>New messages</b><span></span></div>
             {/if}
-            {#if m.system}
+            {#if m.call}
+              <!-- calls (#51): a line with an icon, missed ones in the accent color -->
+              <div class="call-line" class:missed={isMissedCall(m)} class:own={m.isOutgoing} data-msg-id={m.id} title={new Date(m.time).toLocaleString()}>
+                <span class="call-chip">{#if m.call.kind === 'video'}<Video size={15} />{:else if isMissedCall(m)}<PhoneMissed size={15} />{:else if m.isOutgoing}<PhoneOutgoing size={15} />{:else}<PhoneIncoming size={15} />{/if}{callText(m)}<small>{timeOfDay(m.time)}</small></span>
+              </div>
+            {:else if m.system}
               <!-- group events (joined, left, renamed): a line, not a bubble -->
               <div class="system-line" data-msg-id={m.id} title={new Date(m.time).toLocaleString()}>{store.systemLine(m)}</div>
             {:else}
@@ -585,6 +590,11 @@
   .day { display: flex; justify-content: center; padding: 10px 0 6px; position: sticky; top: 0; z-index: 2; pointer-events: none; }
   .day span { pointer-events: auto; }
   .day span { font-size: 12px; font-weight: 600; color: var(--text-muted); background: var(--bg-2); padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border); }
+  .call-line { display: flex; justify-content: flex-start; padding: 4px 0; }
+  .call-line.own { justify-content: flex-end; }
+  .call-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); font-size: 13px; color: var(--text-2); }
+  .call-chip small { color: var(--text-muted); font-size: 11px; }
+  .call-line.missed .call-chip { color: var(--danger); border-color: var(--danger-soft); }
   .system-line { text-align: center; font-size: 12px; color: var(--text-muted); padding: 6px 24px; overflow-wrap: anywhere; }
   .unread-marker { display: flex; align-items: center; gap: 10px; padding: 8px 0; }
   .unread-marker span { flex: 1; height: 1px; background: var(--accent); opacity: 0.6; }

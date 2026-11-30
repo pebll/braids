@@ -160,6 +160,9 @@ func (conn *MxConn) handleTimelineEvent(ctx context.Context, evt *event.Event, m
 	case event.EventUnstablePollStart:
 		return conn.pollStartEvent(evt)
 
+	case event.CallInvite, event.CallAnswer, event.CallReject, event.CallHangup:
+		return conn.callEvent(evt)
+
 	case event.EventUnstablePollResponse, event.EventUnstablePollEnd:
 		conn.pollRelationEvent(evt, evt.Type == event.EventUnstablePollEnd)
 		return nil

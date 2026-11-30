@@ -9,8 +9,8 @@
   groups, quote, attachment, reactions, hover actions.
 -->
 <script lang="ts">
-  import { Check, CheckCheck, CircleCheck, Clock, Copy, Download, FileText, Forward, Image, LoaderCircle, Pencil, Pin, PinOff, Play, Reply, RotateCw, SmilePlus, Trash2, TriangleAlert } from '@lucide/svelte';
-  import { copyText, openLink, personMenu, toggleSelect } from '../lib/actions';
+  import { Check, CheckCheck, CircleCheck, Clock, Copy, Download, FileText, Forward, Image, LoaderCircle, Pencil, Pin, PinOff, Play, Reply, ReplyAll, RotateCw, SmilePlus, Trash2, TriangleAlert } from '@lucide/svelte';
+  import { copyText, openLink, personMenu, replyPrivately, toggleSelect } from '../lib/actions';
   import * as api from '../lib/api';
   import { mediaSrc } from '../lib/media';
   import { firstLink, isOnlyEmoji, renderText, senderColor, timeOfDay } from '../lib/format';
@@ -146,6 +146,30 @@
       .catch((e) => store.toastError(e));
   }
 
+  // a private reply quotes a group message (#52): the quote opens the group
+  const quoteElsewhere = $derived(!!m.quoted?.chatId && m.quoted.chatId !== m.chatId);
+  const quoteChatName = $derived.by(() => {
+    const c = m.quoted?.chatId ? store.chats[chatKey(m.accountId, m.quoted.chatId)] : undefined;
+    return c ? store.chatName(c) : 'the group';
+  });
+
+  function openQuote() {
+    const q = m.quoted;
+    if (!q) return;
+    if (!quoteElsewhere) {
+      onJump(q.id);
+      return;
+    }
+    const key = chatKey(m.accountId, q.chatId!);
+    if (!store.chats[key]) {
+      store.toast('The group of this message is not in your chat list.');
+      return;
+    }
+    store.openChat(key).then(() => {
+      ui.jumpRequest = { chatKey: key, msgId: q.id };
+    }).catch((e) => store.toastError(e));
+  }
+
   function reply() {
     ui.edit = null;
     ui.reply = m;
@@ -217,6 +241,10 @@
       return items;
     }
     const items: MenuItem[] = [{ label: 'Reply', icon: Reply, run: reply }];
+    // in a group, to the sender in a private chat (#52)
+    if (chat.isGroup && !own && !m.system && m.senderId && m.senderId !== store.accounts[m.accountId]?.selfId) {
+      items.push({ label: `Reply privately to ${store.senderName(m).split(' ')[0]}`, icon: ReplyAll, run: () => replyPrivately(m) });
+    }
     if (editState.show) items.push({ label: 'Edit', icon: Pencil, run: edit, disabled: !editState.ok, hint: editState.reason });
     if (m.text) items.push({ label: 'Copy text', icon: Copy, run: () => copyText(m.text, 'Copied') });
     if (m.file && isImage && !isSticker && ready) items.push({ label: 'Copy image', icon: Image, run: () => api.copyImage(m.file!.path).then(() => store.toast('Copied')).catch((e) => store.toastError(e)) });
@@ -308,7 +336,8 @@
       {/if}
 
       {#if m.quoted}
-        <button class="quote" onclick={() => onJump(m.quoted!.id)} style:--q={senderColor(m.quoted.senderId)}>
+        <button class="quote" onclick={openQuote} style:--q={senderColor(m.quoted.senderId)}
+          title={quoteElsewhere ? `Show in ${quoteChatName}` : undefined}>
           <span class="q-name">{m.quoted.senderId === account.selfId ? 'You' : m.quoted.senderName || m.quoted.senderId}</span>
           <span class="q-text">{store.quotedText(m)}</span>
         </button>

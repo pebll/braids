@@ -27,7 +27,7 @@
 #include "timeutil.h"
 
 // semver of the API; clients must match the major version
-static const std::string s_ApiVersion = "0.16.0";
+static const std::string s_ApiVersion = "0.17.0";
 static const int64_t s_StartTime = TimeUtil::GetCurrentTimeMSec();
 
 static const char* AuthStepToString(AuthStep p_Step)
@@ -405,7 +405,7 @@ void Core::Dispatch(const std::string& p_Method, const json& p_Params, const Rep
       m_ChatModel->SendMessage(ParamStr(params, "accountId"), ParamStr(params, "chatId"),
                                ParamStrOpt(params, "text"), ParamStrOpt(params, "quotedId"),
                                ParamStrOpt(params, "filePath"), ParamBool(params, "isVoice", false),
-                               params.contains("poll") ? params["poll"] : json());
+                               params.contains("poll") ? params["poll"] : json(), ParamStrOpt(params, "quotedChatId"));
     p_Reply.Ok(json{ { "msgId", msgId } });
   }
   else if (p_Method == "messages.vote")

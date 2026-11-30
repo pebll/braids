@@ -333,6 +333,28 @@ def main():
         edited = d.wait_event("members.edited", lambda p: p["chatId"] == group and not p["remove"], timeout=60)
         check(not edited["success"] and "not-a-user-id" in edited["error"], "invalid user id: error")
 
+        # calls (#51, VoIP v1 m.call.*): the invite is a call message, updated
+        # with the outcome
+        bob_peer.cmd(f"callinvite {room} c1 video")
+        rang = d.wait_event("message.added", lambda p: p["chatId"] == room and (p.get("call") or {}).get("status") == "ringing", timeout=60)
+        check(rang["call"]["kind"] == "video" and rang["senderId"] == bob_id, "call: invite shown as a ringing video call")
+        bob_peer.cmd(f"callhangup {room} c1 invite_timeout")
+        missed = d.wait_event("message.updated", lambda p: p["id"] == rang["id"] and p["call"]["status"] == "missed", timeout=60)
+        check(missed["call"]["durationSec"] == 0, "call: no answer, missed")
+        bob_peer.cmd(f"callinvite {room} c2")
+        c2 = d.wait_event("message.added", lambda p: p["chatId"] == room and (p.get("call") or {}).get("kind") == "voice", timeout=60)
+        element.cmd(f"callanswer {room} c2")
+        time.sleep(2.5)
+        bob_peer.cmd(f"callhangup {room} c2 user_hangup")
+        answered = d.wait_event("message.updated", lambda p: p["id"] == c2["id"] and p["call"]["status"] == "answered"
+                                and p["call"]["durationSec"] >= 2, timeout=60)
+        check(True, f"call: answered elsewhere, {answered['call']['durationSec']} s")
+        bob_peer.cmd(f"callinvite {room} c3")
+        c3 = d.wait_event("message.added", lambda p: p["chatId"] == room and p.get("call") and p["id"] not in (rang["id"], c2["id"]), timeout=60)
+        element.cmd(f"callreject {room} c3")
+        d.wait_event("message.updated", lambda p: p["id"] == c3["id"] and p["call"]["status"] == "declined", timeout=60)
+        check(True, "call: declined")
+
         # polls (MSC3381), in the encrypted room: bob's poll, votes, braids' own poll, the end
         check(account["capabilities"]["polls"], "polls capability")
         poll_id = bob_peer.cmd(f"poll {room} Pizza or pasta?|Pizza|Pasta")["event"]

@@ -264,3 +264,27 @@ func TestOggOpusDurationMs(t *testing.T) {
 		t.Fatalf("non-ogg duration %d", ms)
 	}
 }
+
+func TestCallOutcome(t *testing.T) {
+	alice, bob := id.UserID("@alice:x"), id.UserID("@bob:x")
+	cases := []struct {
+		name    string
+		st      callState
+		status  string
+		seconds int64
+	}{
+		{"ringing", callState{inviter: alice}, "ringing", 0},
+		{"answered, ongoing", callState{inviter: alice, answerTs: 1000}, "answered", 0},
+		{"answered, ended", callState{inviter: alice, answerTs: 1000, endTs: 63600, endSender: bob}, "answered", 63},
+		{"no answer", callState{inviter: alice, endTs: 60000, endSender: alice, endReason: "invite_timeout"}, "missed", 0},
+		{"rejected", callState{inviter: alice, endTs: 5000, rejected: true, endSender: bob}, "declined", 0},
+		{"callee hung up", callState{inviter: alice, endTs: 5000, endSender: bob, endReason: "user_hangup"}, "declined", 0},
+		{"caller hung up", callState{inviter: alice, endTs: 5000, endSender: alice, endReason: "user_hangup"}, "cancelled", 0},
+	}
+	for _, c := range cases {
+		status, seconds := c.st.outcome()
+		if status != c.status || seconds != c.seconds {
+			t.Errorf("%s: got %s %d, want %s %d", c.name, status, seconds, c.status, c.seconds)
+		}
+	}
+}

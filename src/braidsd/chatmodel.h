@@ -57,7 +57,7 @@ public:
   // when the account is online; returns the message's local id
   std::string SendMessage(const std::string& p_AccountId, const std::string& p_ChatId, const std::string& p_Text,
                           const std::string& p_QuotedId, const std::string& p_FilePath, bool p_IsVoice = false,
-                          const json& p_Poll = json());
+                          const json& p_Poll = json(), const std::string& p_QuotedChatId = "");
   // vote in a poll (optionIds empty: retract)
   void VotePoll(const std::string& p_AccountId, const std::string& p_ChatId, const std::string& p_MsgId,
                 const std::vector<std::string>& p_OptionIds);
@@ -126,6 +126,11 @@ private:
     std::string chatId;
     std::string text;
     std::string quotedId;
+    // a reply quoting a message of another chat (reply privately); text and
+    // sender kept from the time of sending
+    std::string quotedChatId;
+    std::string quotedText;
+    std::string quotedSender;
     std::string filePath;
     bool isVoice = false;
     std::string poll; // a poll to send, ChatMessage.poll format
@@ -241,6 +246,8 @@ private:
   void Emit(const std::string& p_Method, const json& p_Params);
 
   std::string GetContactName(const std::string& p_AccountId, const std::string& p_ContactId);
+  const ChatMessage* FindMessageInAnyChat(const std::string& p_AccountId, const std::string& p_MsgId,
+                                          std::string* p_ChatId = nullptr);
   json ChatToJson(const std::string& p_AccountId, const ChatInfo& p_ChatInfo);
   json MessageToJson(const std::string& p_AccountId, const std::string& p_ChatId, const ChatMessage& p_ChatMessage);
   json PollToJson(const std::string& p_AccountId, const ChatMessage& p_ChatMessage);

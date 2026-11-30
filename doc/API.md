@@ -1,7 +1,7 @@
 braidsd API
 ===========
 
-Status: draft, API version `0.16.0`. The API is JSON-RPC 2.0
+Status: draft, API version `0.17.0`. The API is JSON-RPC 2.0
 with one JSON object per line, served on a Unix socket and/or stdin/stdout.
 
 Transport
@@ -91,6 +91,7 @@ muted chat); with neither known, `unreadCount` is 1. `isUnread` is also true for
      "mentions": {displayName: userId}, "link", "system",
      "poll": {"question", "options": [{"id", "text", "votes", "voters": [userId]}],
               "multiple", "closed", "anonymous", "own": [optionId], "total"} | null,
+     "call": {"kind": "voice" | "video" | "call", "status", "durationSec"} | null,
      "pending"?: "waiting" | "sending" | "failed"}
 
 `poll` is set for a poll message (its `text` is empty). `votes` per option,
@@ -98,6 +99,17 @@ muted chat); with neither known, `unreadCount` is 1. `isUnread` is also true for
 other people per option where the messenger tells (WhatsApp, Signal, Matrix:
 braidsd counts each vote, kept in the message cache; Telegram counts on its
 server and does not name voters). A changed poll arrives as `message.updated`.
+
+`call` is set for a call (its `text` is the protocol's `[Call:...]`):
+`status` is `answered` (with `durationSec`), `missed`, `declined`,
+`cancelled` (hung up before an answer), `failed` or `ringing` (outcome not
+known). A call is a message, not a group event: a missed one is unread and
+notifies. `kind` `call`: the messenger does not tell voice or video. What each
+messenger tells a linked device: Telegram all of it; Matrix VoIP calls
+(`m.call.*`, the message is updated with the outcome; not Element Call's
+MatrixRTC calls); WhatsApp calls that ring on this device and the phone's
+call log messages (call ids start with `call:`); Signal only that a call
+rings (`ringing`, kind `call`).
 
 `pending` is set on own messages braidsd has not handed to the messenger
 yet (its outbox; ids start with `braids-out-`): `waiting` while the account
@@ -162,7 +174,7 @@ Methods
 | `members.add` | `accountId`, `chatId`, `userIds` (at least one; capability `editMembers`; Matrix: invites them) | `{}`, then `members.edited` and, on success, `members.updated` |
 | `members.remove` | `accountId`, `chatId`, `userId` (capability `editMembers`; Matrix: kicks them) | `{}`, then `members.edited` and, on success, `members.updated` |
 | `messages.get` | `accountId`, `chatId`, `fromMsgId`? (latest), `limit`? (30) | `{accountId, chatId, fromMsgId, messages: [Message] oldest first, timedOut}` (async, from cache or server) |
-| `messages.send` | `accountId`, `chatId`, `text`?, `quotedId`?, `poll`? (`{question, options: [text], multiple}`, 2–12 options, without text or file; account capability `polls`, on Telegram in groups only: `pollsInGroupsOnly`), `filePath`? (absolute), `isVoice`? (false; the file, Ogg/Opus (AAC for Signal: the app converts it, Signal on iPhone plays no Ogg), is sent as a voice note: WhatsApp PTT, Telegram voice note, Signal voice message, Matrix MSC3245 voice) | `{msgId}`: the local id of the pending message, which arrives at once as `message.added` with `pending` (see Message) |
+| `messages.send` | `accountId`, `chatId`, `text`?, `quotedId`?, `quotedChatId`? (the chat of `quotedId` when it is another one: reply privately to a group message; WhatsApp links the reply to it, elsewhere the quote goes into the text as `> Name in Group: …`), `poll`? (`{question, options: [text], multiple}`, 2–12 options, without text or file; account capability `polls`, on Telegram in groups only: `pollsInGroupsOnly`), `filePath`? (absolute), `isVoice`? (false; the file, Ogg/Opus (AAC for Signal: the app converts it, Signal on iPhone plays no Ogg), is sent as a voice note: WhatsApp PTT, Telegram voice note, Signal voice message, Matrix MSC3245 voice) | `{msgId}`: the local id of the pending message, which arrives at once as `message.added` with `pending` (see Message) |
 | `messages.vote` | `accountId`, `chatId`, `msgId` (a poll), `optionIds` (`[]` takes the vote back; one option unless `multiple`) | `{}`; the poll arrives as `message.updated` |
 | `messages.resend` | `accountId`, `chatId`, `msgId` (a `failed` pending message) | `{}`, then `message.updated` |
 | `messages.edit` | `accountId`, `chatId`, `msgId`, `text` | `{}` (error 4 outside the edit window) |

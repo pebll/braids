@@ -5,12 +5,27 @@
 // braids is distributed under the GNU AGPL v3 license, see LICENSE for details.
 
 // Sources for <video> and <audio>. WebKitGTK (the desktop app's web view on
-// Linux) does not play media from the app's file protocol (asset:), only
-// from http(s), file and blob URLs. So in the desktop app the file is read
-// through the protocol into a blob, typed by its name; one blob per file,
-// shared by the elements showing it and freed when the last one is gone.
+// Linux) does not play media from the app's file protocol (asset:), and from
+// blob URLs it feeds the decoder corrupted data (videos flicker, stutter and
+// stop with a decode error, #55). So in the desktop app media comes over HTTP
+// from the app itself (src-tauri/src/mediaserver.rs: 127.0.0.1, a token,
+// range requests). Only if that server is not there, the file is read into a
+// blob, typed by its name; one blob per file, shared by the elements showing
+// it and freed when the last one is gone.
 
 import { fileUrl, isTauri } from './api';
+
+// the app's media server, asked once ('' if it is not running)
+let mediaBase: Promise<string> | null = null;
+function serverUrl(path: string): Promise<string> {
+  if (!mediaBase) {
+    mediaBase = import('@tauri-apps/api/core')
+      .then(({ invoke }) => invoke<string | null>('media_base'))
+      .then((b) => b ?? '')
+      .catch(() => '');
+  }
+  return mediaBase.then((b) => (b ? `${b}/m?p=${encodeURIComponent(path)}` : ''));
+}
 
 const TYPES: Record<string, string> = {
   mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', mkv: 'video/x-matroska', '3gp': 'video/3gpp',
@@ -65,6 +80,8 @@ export interface MediaParams {
 // element when the file cannot be read.
 export function mediaSrc(node: HTMLMediaElement, params: MediaParams) {
   let current = '';
+  // the paths this element holds a blob for (no media server)
+  const blobPaths = new Set<string>();
   let observer: IntersectionObserver | null = null;
 
   function set(p: MediaParams) {
@@ -84,7 +101,7 @@ export function mediaSrc(node: HTMLMediaElement, params: MediaParams) {
 
   function load(p: MediaParams) {
     if (current === p.path) return;
-    if (current && isTauri) release(current);
+    if (current && blobPaths.delete(current)) release(current);
     current = p.path;
     if (!p.path) {
       node.removeAttribute('src');
@@ -95,13 +112,21 @@ export function mediaSrc(node: HTMLMediaElement, params: MediaParams) {
       return;
     }
     const path = p.path;
-    acquire(path, p.type ?? '')
-      .then((url) => {
-        if (current === path) node.src = url + (p.fragment ?? '');
-      })
-      .catch(() => {
-        if (current === path) node.dispatchEvent(new Event('error'));
-      });
+    serverUrl(path).then((url) => {
+      if (current !== path) return;
+      if (url) {
+        node.src = url + (p.fragment ?? '');
+        return;
+      }
+      blobPaths.add(path);
+      acquire(path, p.type ?? '')
+        .then((blobUrl) => {
+          if (current === path) node.src = blobUrl + (p.fragment ?? '');
+        })
+        .catch(() => {
+          if (current === path) node.dispatchEvent(new Event('error'));
+        });
+    });
   }
 
   set(params);
@@ -109,7 +134,7 @@ export function mediaSrc(node: HTMLMediaElement, params: MediaParams) {
     update: set,
     destroy() {
       observer?.disconnect();
-      if (current && isTauri) release(current);
+      if (current && blobPaths.delete(current)) release(current);
       current = '';
     },
   };

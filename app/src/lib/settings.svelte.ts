@@ -31,6 +31,7 @@ class Settings {
   sidebarCollapsed = $state(false);
   enterSends = $state(true);
   linkPreviews = $state(true); // fetch the title and image of linked pages
+  videosExternal = $state(false); // play videos in the system's video player, not in braids (#55)
   checkUpdates = $state(true); // ask GitHub for a newer release once a day
   chatListWidth = $state(330); // px, dragged at the divider
   // favorites: their own folder in the sidebar, pinned at the top of the
@@ -47,7 +48,7 @@ class Settings {
   constructor() {
     try {
       const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}');
-      for (const k of ['theme', 'textSize', 'notifications', 'notificationPreview', 'closeToTray', 'sidebarCollapsed', 'enterSends', 'linkPreviews', 'checkUpdates', 'chatListWidth', 'favorites', 'sidebarCounts', 'chatPreview', 'accounts', 'categories', 'keybinds'] as const) {
+      for (const k of ['theme', 'textSize', 'notifications', 'notificationPreview', 'closeToTray', 'sidebarCollapsed', 'enterSends', 'linkPreviews', 'videosExternal', 'checkUpdates', 'chatListWidth', 'favorites', 'sidebarCounts', 'chatPreview', 'accounts', 'categories', 'keybinds'] as const) {
         if (saved[k] !== undefined && (k !== 'textSize' || Number.isFinite(saved[k]) && saved[k] >= 50 && saved[k] <= 200)) (this as any)[k] = saved[k];
       }
     } catch {
@@ -66,6 +67,7 @@ class Settings {
         sidebarCollapsed: this.sidebarCollapsed,
         enterSends: this.enterSends,
         linkPreviews: this.linkPreviews,
+        videosExternal: this.videosExternal,
         checkUpdates: this.checkUpdates,
         chatListWidth: this.chatListWidth,
         favorites: this.favorites,

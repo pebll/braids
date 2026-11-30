@@ -207,6 +207,45 @@ static std::string SystemText(const ChatMessage& p_ChatMessage)
   return StrUtil::Join(phrases, "; ");
 }
 
+// Calls arrive from the protocols as "[Call:<voice|video|call>:<status>:<seconds>]"
+// ("call": type not known; status: answered, missed, declined, cancelled,
+// failed, ringing). Unlike
+// group events they are messages: a missed call is unread and notifies (#51).
+struct CallInfo
+{
+  std::string kind;
+  std::string status;
+  int64_t durationSec = 0;
+};
+
+static bool ParseCall(const std::string& p_Text, CallInfo& p_Call)
+{
+  static const std::string s_Prefix = "[Call:";
+  if ((p_Text.size() < s_Prefix.size() + 2) || !StrUtil::StartsWith(p_Text, s_Prefix) || (p_Text.back() != ']')) return false;
+
+  const std::vector<std::string> parts =
+    StrUtil::Split(p_Text.substr(s_Prefix.size(), p_Text.size() - s_Prefix.size() - 1), ':');
+  if ((parts.size() != 3) || ((parts[0] != "voice") && (parts[0] != "video") && (parts[0] != "call")) || parts[1].empty()) return false;
+
+  for (char c : parts[2])
+  {
+    if ((c < '0') || (c > '9')) return false;
+  }
+
+  p_Call.kind = parts[0];
+  p_Call.status = parts[1];
+  p_Call.durationSec = parts[2].empty() ? 0 : std::stoll(parts[2].substr(0, 9));
+  return true;
+}
+
+static json CallToJson(const ChatMessage& p_ChatMessage)
+{
+  CallInfo call;
+  if (!p_ChatMessage.fileInfo.empty() || !ParseCall(p_ChatMessage.text, call)) return json();
+
+  return json{ { "kind", call.kind }, { "status", call.status }, { "durationSec", call.durationSec } };
+}
+
 static bool HasPerMessageReadReceipts(const std::string& p_ProtocolName)
 {
   return (p_ProtocolName == "WhatsAppMd") || (p_ProtocolName == "Signal");
@@ -1504,6 +1543,16 @@ void ChatModel::MaybeNotify(const std::string& p_AccountId, const std::string& p
   // group events (joined, left, ...) are not worth a notification
   if (!SystemText(p_ChatMessage).empty()) return;
 
+  // calls: only the missed ones (the phone rang for the others)
+  std::string text = p_ChatMessage.poll.empty() ? p_ChatMessage.text : "📊 " + PollQuestion(p_ChatMessage.poll);
+  CallInfo call;
+  if (p_ChatMessage.fileInfo.empty() && ParseCall(p_ChatMessage.text, call))
+  {
+    if ((call.status != "missed") && (call.status != "cancelled") && (call.status != "ringing")) return;
+
+    text = std::string(call.status == "ringing" ? "Incoming " : "Missed ") + (call.kind == "call" ? "call" : call.kind + " call");
+  }
+
   auto cit = account.chatInfos.find(p_ChatId);
   if (cit != account.chatInfos.end())
   {
@@ -1522,8 +1571,7 @@ void ChatModel::MaybeNotify(const std::string& p_AccountId, const std::string& p
     { "senderName", GetContactName(p_AccountId, p_ChatMessage.senderId) },
     { "isGroup", isGroup },
     { "hasMention", p_ChatMessage.hasMention },
-    { "text", p_ChatMessage.poll.empty() ? p_ChatMessage.text
-                                         : "📊 " + PollQuestion(p_ChatMessage.poll) },
+    { "text", text },
     { "hasFile", !p_ChatMessage.fileInfo.empty() },
   });
 }
@@ -1965,7 +2013,8 @@ void ChatModel::GetMessages(const std::string& p_AccountId, const std::string& p
 
 std::string ChatModel::SendMessage(const std::string& p_AccountId, const std::string& p_ChatId,
                                    const std::string& p_Text, const std::string& p_QuotedId,
-                                   const std::string& p_FilePath, bool p_IsVoice, const json& p_Poll)
+                                   const std::string& p_FilePath, bool p_IsVoice, const json& p_Poll,
+                                   const std::string& p_QuotedChatId)
 {
   AccountState& account = GetAccountOrThrow(p_AccountId);
   auto invited = account.chatInfos.find(p_ChatId);
@@ -2020,7 +2069,8 @@ std::string ChatModel::SendMessage(const std::string& p_AccountId, const std::st
 
   if (!p_QuotedId.empty())
   {
-    GetMessageOrThrow(p_AccountId, p_ChatId, p_QuotedId);
+    // reply privately: the quoted message is in another chat
+    GetMessageOrThrow(p_AccountId, p_QuotedChatId.empty() ? p_ChatId : p_QuotedChatId, p_QuotedId);
   }
 
   if (!p_FilePath.empty() && ((p_FilePath.at(0) != '/') || !FileUtil::Exists(p_FilePath)))
@@ -2043,6 +2093,48 @@ std::string ChatModel::SendMessage(const std::string& p_AccountId, const std::st
   entry.chatId = p_ChatId;
   entry.text = p_Text;
   entry.quotedId = p_QuotedId;
+
+  // reply privately: a message of another chat (a group) quoted in this one
+  if (!p_QuotedChatId.empty() && (p_QuotedChatId != p_ChatId))
+  {
+    if (p_QuotedId.empty())
+    {
+      throw ApiException(ApiErrorInvalidParams, "quotedChatId needs a quotedId");
+    }
+
+    const ChatMessage* quoted = &GetMessageOrThrow(p_AccountId, p_QuotedChatId, p_QuotedId);
+
+    std::string quotedText = quoted->isDeleted ? "Message deleted" : quoted->text;
+    if (quotedText.empty() && !quoted->fileInfo.empty())
+    {
+      quotedText = FileUtil::BaseName(ProtocolUtil::FileInfoFromHex(quoted->fileInfo).filePath);
+    }
+
+    if (HasFeature(p_AccountId, FeatureReplyPrivately))
+    {
+      // the messenger links the reply to the group message (WhatsApp)
+      entry.quotedChatId = p_QuotedChatId;
+      entry.quotedText = quotedText;
+      entry.quotedSender = quoted->senderId;
+    }
+    else
+    {
+      // elsewhere the quote goes into the text, so the other side sees it
+      std::string line = quotedText;
+      std::replace(line.begin(), line.end(), '\n', ' ');
+      const std::wstring wline = StrUtil::ToWString(line);
+      if (wline.size() > 200)
+      {
+        line = StrUtil::ToString(wline.substr(0, 200)) + "…";
+      }
+
+      // (a blank line after it: in Markdown the next line would continue the quote)
+      entry.text = "> " + GetContactName(p_AccountId, quoted->senderId) + " in " +
+                   GetContactName(p_AccountId, p_QuotedChatId) + ": " + line + "\n\n" + p_Text;
+      entry.quotedId.clear();
+    }
+  }
+
   entry.filePath = p_FilePath;
   entry.isVoice = p_IsVoice;
   entry.poll = poll;
@@ -2132,7 +2224,14 @@ void ChatModel::DispatchOutbox(const std::string& p_AccountId, OutboxEntry& p_En
   sendMessageRequest->chatMessage.mentions = ParseMentions(p_AccountId, p_Entry.chatId, p_Entry.text);
   sendMessageRequest->chatMessage.poll = p_Entry.poll;
 
-  if (!p_Entry.quotedId.empty())
+  if (!p_Entry.quotedId.empty() && !p_Entry.quotedChatId.empty())
+  {
+    sendMessageRequest->chatMessage.quotedId = p_Entry.quotedId;
+    sendMessageRequest->chatMessage.quotedChatId = p_Entry.quotedChatId;
+    sendMessageRequest->chatMessage.quotedText = p_Entry.quotedText;
+    sendMessageRequest->chatMessage.quotedSender = p_Entry.quotedSender;
+  }
+  else if (!p_Entry.quotedId.empty())
   {
     const ChatMessage* quoted = FindMessage(p_AccountId, p_Entry.chatId, p_Entry.quotedId);
     sendMessageRequest->chatMessage.quotedId = p_Entry.quotedId;
@@ -2261,6 +2360,9 @@ json ChatModel::OutboxEntryToJson(const std::string& p_AccountId, const OutboxEn
   chatMessage.id = p_Entry.id;
   chatMessage.text = p_Entry.text;
   chatMessage.quotedId = p_Entry.quotedId;
+  chatMessage.quotedChatId = p_Entry.quotedChatId;
+  chatMessage.quotedText = p_Entry.quotedText;
+  chatMessage.quotedSender = p_Entry.quotedSender;
   chatMessage.poll = p_Entry.poll;
   chatMessage.timeSent = p_Entry.time;
   chatMessage.isOutgoing = true;
@@ -2300,6 +2402,9 @@ void ChatModel::LoadOutbox(const std::string& p_AccountId)
     entry.chatId = item.value("chatId", "");
     entry.text = item.value("text", "");
     entry.quotedId = item.value("quotedId", "");
+    entry.quotedChatId = item.value("quotedChatId", "");
+    entry.quotedText = item.value("quotedText", "");
+    entry.quotedSender = item.value("quotedSender", "");
     entry.filePath = item.value("filePath", "");
     entry.isVoice = item.value("isVoice", false);
     entry.poll = item.value("poll", "");
@@ -2333,7 +2438,9 @@ void ChatModel::SaveOutbox(const std::string& p_AccountId)
     if (entry.state == "sent") continue;
 
     outbox.push_back(json{ { "id", entry.id }, { "chatId", entry.chatId }, { "text", entry.text },
-                           { "quotedId", entry.quotedId }, { "filePath", entry.filePath },
+                           { "quotedId", entry.quotedId }, { "quotedChatId", entry.quotedChatId },
+                           { "quotedText", entry.quotedText }, { "quotedSender", entry.quotedSender },
+                           { "filePath", entry.filePath },
                            { "isVoice", entry.isVoice }, { "poll", entry.poll }, { "time", entry.time },
                            { "state", entry.state } });
   }
@@ -3234,6 +3341,25 @@ const ChatMessage* ChatModel::FindMessage(const std::string& p_AccountId, const 
   return (mit != cit->second.messages.end()) ? &mit->second : nullptr;
 }
 
+const ChatMessage* ChatModel::FindMessageInAnyChat(const std::string& p_AccountId, const std::string& p_MsgId,
+                                                   std::string* p_ChatId)
+{
+  auto ait = m_Accounts.find(p_AccountId);
+  if (ait == m_Accounts.end()) return nullptr;
+
+  for (const auto& chat : ait->second.chats)
+  {
+    auto mit = chat.second.messages.find(p_MsgId);
+    if (mit != chat.second.messages.end())
+    {
+      if (p_ChatId != nullptr) *p_ChatId = chat.first;
+      return &mit->second;
+    }
+  }
+
+  return nullptr;
+}
+
 void ChatModel::RequestQuotedMessage(const std::string& p_AccountId, const std::string& p_ChatId,
                                      const std::string& p_MsgId)
 {
@@ -3271,6 +3397,14 @@ json ChatModel::MessageToJson(const std::string& p_AccountId, const std::string&
   json quoted;
   if (!p_ChatMessage.quotedId.empty())
   {
+    // the chat of the quoted message: another one for a private reply to a
+    // group message (the app opens it when the quote is clicked)
+    std::string quotedChatId = p_ChatMessage.quotedChatId.empty() ? p_ChatId : p_ChatMessage.quotedChatId;
+    if (p_ChatMessage.quotedChatId.empty() && (FindMessage(p_AccountId, p_ChatId, p_ChatMessage.quotedId) == nullptr))
+    {
+      FindMessageInAnyChat(p_AccountId, p_ChatMessage.quotedId, &quotedChatId);
+    }
+
     // protocols like Matrix send only the quoted id: take text and sender
     // from the quoted message, fetching it when it is not loaded
     std::string quotedText = p_ChatMessage.quotedText;
@@ -3278,6 +3412,12 @@ json ChatModel::MessageToJson(const std::string& p_AccountId, const std::string&
     if (quotedText.empty() || quotedSender.empty())
     {
       const ChatMessage* quotedMessage = FindMessage(p_AccountId, p_ChatId, p_ChatMessage.quotedId);
+      if (quotedMessage == nullptr)
+      {
+        // a private reply to a group message (WhatsApp)
+        quotedMessage = FindMessageInAnyChat(p_AccountId, p_ChatMessage.quotedId);
+      }
+
       if (quotedMessage != nullptr)
       {
         if (quotedText.empty())
@@ -3304,6 +3444,7 @@ json ChatModel::MessageToJson(const std::string& p_AccountId, const std::string&
 
     quoted = json{
       { "id", p_ChatMessage.quotedId },
+      { "chatId", quotedChatId },
       { "text", quotedText },
       { "senderId", quotedSender },
       { "senderName", GetContactName(p_AccountId, quotedSender) },
@@ -3414,6 +3555,7 @@ json ChatModel::MessageToJson(const std::string& p_AccountId, const std::string&
     { "system", SystemText(p_ChatMessage) },
     { "link", p_ChatMessage.link },
     { "poll", PollToJson(p_AccountId, p_ChatMessage) },
+    { "call", CallToJson(p_ChatMessage) },
   };
 }
 
