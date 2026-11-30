@@ -143,8 +143,11 @@ Scheduled-later features are in `doc/BACKLOG.md`.
   (`MatchOutboxEcho`). Dummy: `/offline N`, `/fail` for tests.
 - Reconnect: `ReconnectRequest` / `accounts.reconnect`, called by the app on
   wake (timer gap) and when the network returns.
-- Media: WebKitGTK does not play media from the `asset:` protocol; videos and
-  audio go through blob URLs (`app/src/lib/media.ts`, `use:mediaSrc`).
+- Media: WebKitGTK does not play media from the `asset:` protocol, and from
+  blob URLs it decodes corrupted data (#55); videos and audio come over HTTP
+  from the Rust shell (`src-tauri/src/mediaserver.rs`: 127.0.0.1, token,
+  range requests, home/tmp only) via `use:mediaSrc` (`app/src/lib/media.ts`,
+  blob URLs only as fallback).
 - Polls: `ChatMessage.poll` (JSON), `VotePollRequest`, `NewPollNotify`
   (protocol.h). Telegram counts votes on its server (`counts`); for the
   others braidsd counts each vote (`ChatMessage.pollVotes`, cache columns

@@ -9,6 +9,7 @@
 
 mod daemon;
 mod linkpreview;
+mod mediaserver;
 mod voice;
 
 use std::fs;
@@ -233,6 +234,20 @@ fn launch_uri(uri: &str) -> Result<(), String> {
 #[cfg(not(target_os = "linux"))]
 fn launch_uri(_uri: &str) -> Result<(), String> {
     Err("not supported".into())
+}
+
+/// Where the web view plays videos and audio from (mediaserver.rs; None:
+/// the server could not start, the UI falls back to blob URLs)
+#[tauri::command]
+fn media_base() -> Option<String> {
+    mediaserver::base()
+}
+
+/// A diagnostic line from the UI on stderr (no message contents are sent here)
+#[tauri::command]
+fn log_line(text: String) {
+    let text: String = text.chars().filter(|c| !c.is_control()).take(500).collect();
+    eprintln!("braids: {text}");
 }
 
 #[tauri::command]
@@ -473,7 +488,7 @@ pub fn run() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![api_call, daemon_connected, set_close_to_tray, set_badge, save_temp_file, save_file_as, licenses_path, voice_start, voice_stop, voice_to_aac, link_preview, check_update, install_kind, system_info, open_link])
+        .invoke_handler(tauri::generate_handler![api_call, daemon_connected, set_close_to_tray, set_badge, save_temp_file, save_file_as, licenses_path, voice_start, voice_stop, voice_to_aac, link_preview, check_update, install_kind, system_info, open_link, log_line, media_base])
         .run(tauri::generate_context!())
         .expect("error while running braids");
 }

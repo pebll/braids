@@ -120,6 +120,17 @@ export interface Update {
 }
 
 // A newer release than this app, or null (up to date, offline, browser).
+// A line on the app's stderr (diagnostics a user can see when running braids
+// from a terminal, e.g. why a video failed); the console in a browser
+export async function logLine(text: string): Promise<void> {
+  if (!isTauri) {
+    console.warn(text);
+    return;
+  }
+  const { invoke } = await import('@tauri-apps/api/core');
+  await invoke('log_line', { text });
+}
+
 // The app's version ('' in a browser)
 export async function appVersion(): Promise<string> {
   if (!isTauri) return '';

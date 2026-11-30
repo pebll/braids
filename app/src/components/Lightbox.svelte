@@ -32,6 +32,19 @@
   let stage: HTMLDivElement | undefined = $state();
   let drag: { px: number; py: number; x: number; y: number; moved: boolean } | null = null;
   let videoFailed = $state(false);
+  // why it failed (the media error), and whether it had played already: then
+  // the codec is there and the libav hint does not apply (#55)
+  let videoError = $state('');
+  let videoPlayed = $state(false);
+  const MEDIA_ERRORS = ['', 'aborted', 'network error', 'decode error', 'format not supported'];
+
+  function onVideoError(e: Event) {
+    const v = e.currentTarget as HTMLVideoElement;
+    const code = v.error?.code ?? 0;
+    videoError = [MEDIA_ERRORS[code] || `error ${code}`, v.error?.message].filter(Boolean).join(': ');
+    videoFailed = true;
+    api.logLine(`video failed after ${v.currentTime.toFixed(1)} s (${videoError}): ${item?.name ?? ''}`).catch(() => {});
+  }
   const isVideo = $derived(!!item?.video);
 
   // a new image starts fitted
@@ -41,6 +54,8 @@
     x = 0;
     y = 0;
     videoFailed = false;
+    videoError = '';
+    videoPlayed = false;
   });
 
   function close() {
@@ -205,17 +220,19 @@
           </div>
         {:else if videoFailed}
           <div class="lb-failed">
-            <p>This video cannot be played here.</p>
-            <small>Most videos (MP4, H.264) need GStreamer's libav plugin:<br />
+            <p>{videoPlayed ? 'The video stopped with an error.' : 'This video cannot be played here.'}</p>
+            {#if videoError}<small class="lb-error">{videoError}</small>{/if}
+            {#if !videoPlayed}<small>Most videos (MP4, H.264) need GStreamer's libav plugin:<br />
               <code>sudo apt install gstreamer1.0-libav</code> (Debian, Ubuntu)<br />
               <code>sudo dnf install gstreamer1-plugin-libav</code> (Fedora) · <code>sudo pacman -S gst-libav</code> (Arch)<br />
-              then restart braids.</small>
+              then restart braids.</small>{/if}
             <button class="btn" onclick={() => api.openPath(item.path).catch((e) => store.toastError(e))}><ExternalLink size={16} />Open in the video player</button>
           </div>
         {:else}
           {#key item.path}
             <!-- svelte-ignore a11y_media_has_caption -->
-            <video use:mediaSrc={{ path: item.path }} controls autoplay onerror={() => (videoFailed = true)}></video>
+            <video use:mediaSrc={{ path: item.path }} controls autoplay onerror={onVideoError}
+              ontimeupdate={(e) => { if ((e.currentTarget as HTMLVideoElement).currentTime > 0.5) videoPlayed = true; }}></video>
           {/key}
         {/if}
       {:else}
@@ -248,6 +265,7 @@
   .lb-failed { display: flex; flex-direction: column; align-items: center; gap: 8px; color: #f2efeb; text-align: center; }
   .lb-failed p { margin: 0; font-size: 15px; }
   .lb-failed small { color: rgba(242, 239, 235, 0.65); }
+  .lb-failed small.lb-error { font-family: var(--font-mono, monospace); color: rgba(242, 239, 235, 0.85); }
   .lb-failed .btn { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; }
   .nav {
     position: absolute; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; border-radius: 22px; border: 0;

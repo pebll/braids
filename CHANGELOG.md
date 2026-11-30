@@ -22,6 +22,11 @@ release workflow publishes the section of a version as its release notes.
   you were scrolled up. Thanks @Pierre-Pln-Bys! (#6)
 
 ### Fixed
+- Videos flickered, played broken sound and stopped with "This video cannot
+  be played here": the web view decoded corrupted data from the way braids
+  handed it the file. Videos and voice messages now stream from braids
+  itself, and video previews in chats show their first frame again. When a
+  video fails, the viewer now says why. (#55)
 - After an update, braids kept using the old core if it was still running
   (Nix and Flatpak always): About said "Core 0.3.2". The app now restarts a
   core of another version. (#53)
