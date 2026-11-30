@@ -5,10 +5,11 @@
 
   braids is distributed under the GNU AGPL v3 license, see LICENSE for details.
 
-  First start: no accounts yet.
+  First start: no accounts yet. The user picks one or more messengers, the
+  wizard then logs in to each in turn (store.wizardQueue).
 -->
 <script lang="ts">
-  import { ChevronRight, LoaderCircle, Lock, TriangleAlert } from '@lucide/svelte';
+  import { Check, LoaderCircle, Lock, TriangleAlert } from '@lucide/svelte';
   import * as api from '../lib/api';
   import { confirmNotice, protocolMeta } from '../lib/protocols';
   import { store } from '../lib/store.svelte';
@@ -18,18 +19,29 @@
   import Logo from './Logo.svelte';
   import ProtocolBadge from './ProtocolBadge.svelte';
 
-  let starting = $state('');
+  let starting = $state(false);
+  let chosen = $state<string[]>([]);
+  // in display order, whatever order they were clicked in
+  const queue = $derived(availableProtocols().filter((p) => chosen.includes(p)));
 
-  async function choose(protocol: string) {
-    if (starting) return;
-    starting = protocol;
+  function toggle(protocol: string) {
+    chosen = chosen.includes(protocol) ? chosen.filter((p) => p !== protocol) : [...chosen, protocol];
+  }
+
+  async function start() {
+    if (starting || !queue.length) return;
+    starting = true;
     try {
-      if (!(await confirmNotice(protocol))) return;
-      store.wizardSetupId = await store.addAccount(protocol);
+      const protocols = [];
+      for (const p of queue) {
+        if (await confirmNotice(p)) protocols.push(p);
+        else chosen = chosen.filter((c) => c !== p);
+      }
+      if (protocols.length) await store.startWizard(protocols);
     } catch (e) {
       store.toastError(e);
     } finally {
-      starting = '';
+      starting = false;
     }
   }
 </script>
@@ -41,24 +53,29 @@
     <p class="lead">Telegram, WhatsApp, Signal and Matrix — in one calm inbox.</p>
     <p class="privacy"><Lock size={13} />Everything stays on this computer. No account, no cloud, no telemetry.</p>
 
-    <div class="label">Connect your first account</div>
+    <div class="label">Which messengers do you use? <span>You can add more later.</span></div>
     {#if !store.connected}
       <div class="waiting"><LoaderCircle size={16} class="spin" />Starting braids core…</div>
     {/if}
     <div class="grid">
       {#each availableProtocols() as p}
         {@const pm = protocolMeta(p)}
-        <button class="card" onclick={() => choose(p)} disabled={!!starting}>
+        {@const on = chosen.includes(p)}
+        <button class="card" class:on role="checkbox" aria-checked={on} onclick={() => toggle(p)} disabled={starting}>
           <ProtocolBadge protocol={p} color={`var(--acct-${pm.color})`} size={40} />
           <span class="text">
             <b>{pm.name}</b>
             <span>{pm.description}</span>
             {#if pm.warning}<span class="warn"><TriangleAlert size={13} />{pm.warning}</span>{/if}
           </span>
-          {#if starting === p}<LoaderCircle size={18} class="spin" />{:else}<ChevronRight size={18} />{/if}
+          <span class="tick" aria-hidden="true">{#if on}<Check size={14} strokeWidth={3} />{/if}</span>
         </button>
       {/each}
     </div>
+    <button class="btn primary start" onclick={start} disabled={!queue.length || starting || !store.connected}>
+      {#if starting}<LoaderCircle size={16} class="spin" />{/if}
+      {queue.length > 1 ? `Connect ${queue.length} messengers` : queue.length ? `Connect ${protocolMeta(queue[0]).name}` : 'Choose at least one'}
+    </button>
     <p class="foot">
       Open source · AGPL v3 ·
       <a href="https://github.com/pebll/braids" onclick={(e) => { e.preventDefault(); api.openUrl('https://github.com/pebll/braids').catch((e) => store.toastError(e)); }}>Source code</a>
@@ -82,7 +99,14 @@
     background: var(--surface); text-align: left; box-shadow: var(--shadow-1); color: var(--text-2);
   }
   .card:hover:not(:disabled) { border-color: var(--border-strong); box-shadow: var(--shadow-2); }
-  .card :global(svg:last-child) { margin-top: 2px; }
+  .card.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), var(--shadow-1); }
+  .tick {
+    width: 20px; height: 20px; flex-shrink: 0; border-radius: 6px; border: 1.5px solid var(--border-strong);
+    display: flex; align-items: center; justify-content: center; color: var(--on-accent);
+  }
+  .card.on .tick { background: var(--accent); border-color: var(--accent); }
+  .start { margin-top: 18px; min-width: 220px; justify-content: center; }
+  .label span { font-weight: 400; color: var(--text-muted); margin-left: 4px; }
   .text { flex: 1; display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: var(--text-2); }
   .text b { font-size: 15px; color: var(--text); }
   .warn { display: flex; gap: 5px; align-items: flex-start; color: var(--warning); font-size: 12px; margin-top: 4px; line-height: 16px; }

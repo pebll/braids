@@ -63,34 +63,57 @@ try {
   check(true, 'welcome screen without accounts');
   await shot('welcome');
 
+  // the welcome screen: choose messengers, then connect them one by one
+  const card = (name) => page.getByRole('checkbox', { name }); // substring: Dummy's badge is a letter
+  const connect = page.getByRole('button', { name: /^Connect / });
+  check(await page.getByRole('button', { name: 'Choose at least one' }).isDisabled(), 'welcome: nothing chosen, nothing to connect');
+
   // WhatsApp's one-time notice (only when braidsd has WhatsApp)
-  const whatsapp = page.getByRole('button', { name: /^WhatsApp/ });
-  if (await whatsapp.count()) {
+  if (await card('WhatsApp').count()) {
     const notice = page.getByRole('alertdialog', { name: 'Before you link WhatsApp' });
     const seen = () => page.evaluate(() => JSON.parse(localStorage.getItem('braids.settings.v1') ?? '{}').noticesSeen ?? []);
     const closeWizard = async () => {
-      await page.waitForTimeout(500);
-      if (await page.locator('.wizard').count()) await page.locator('.wizard').getByRole('button', { name: 'Close' }).click();
+      await page.locator('.wizard').waitFor();
+      await page.locator('.wizard').getByRole('button', { name: 'Close' }).click();
       await page.locator('.wizard').waitFor({ state: 'detached' });
     };
-    await whatsapp.click();
+    await card('WhatsApp').click();
+    await connect.click();
     await notice.waitFor();
+    await shot('whatsapp-notice');
     await page.keyboard.press('Escape');
     await notice.waitFor({ state: 'detached' });
-    check(!(await page.locator('.wizard').count()) && !(await seen()).includes('WhatsAppMd'), 'WhatsApp notice: cancel adds no account');
-    await whatsapp.click();
+    check(!(await page.locator('.wizard').count()) && !(await seen()).includes('WhatsAppMd')
+      && (await card('WhatsApp').getAttribute('aria-checked')) === 'false', 'WhatsApp notice: cancel adds no account');
+    await card('WhatsApp').click();
+    await connect.click();
     await notice.getByRole('button', { name: 'I understand, continue' }).click();
     await notice.waitFor({ state: 'detached' });
     check((await seen()).includes('WhatsAppMd'), 'WhatsApp notice: confirmed once, remembered');
     await closeWizard();
-    await whatsapp.click();
+    await connect.click();
     await page.waitForTimeout(500);
     check(!(await notice.count()), 'WhatsApp notice: not shown again');
     await closeWizard();
+    await card('WhatsApp').click();
   }
 
+  // several messengers (only when braidsd has Matrix): Matrix is skipped below
+  const withMatrix = (await card('Matrix').count()) > 0;
+  if (withMatrix) await card('Matrix').click();
+  await card('Dummy').click();
+  await shot('welcome-chosen');
+  await connect.click();
+  if (withMatrix) {
+    // in display order: Matrix first, skipped, then Dummy
+    await page.locator('.wizard .queue').waitFor();
+    check(await page.locator('.wizard .queue').getAttribute('aria-label') === 'Messenger 1 of 2', 'welcome: the wizard shows messenger 1 of 2');
+    await shot('wizard-queue');
+    await page.locator('.wizard').getByRole('button', { name: 'Skip', exact: true }).click();
+    await page.locator('.wizard .queue[aria-label="Messenger 2 of 2"]').waitFor();
+    check(true, 'welcome: skipping a messenger goes on to the next');
+  }
   // add account
-  await page.getByRole('button', { name: /Dummy/ }).click();
   await page.locator('#auth-input').waitFor();
   check((await page.locator('label[for=auth-input]').textContent()) === 'Phone number', 'wizard asks for phone');
   await page.fill('#auth-input', '+46 700 1234');

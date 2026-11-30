@@ -7,6 +7,8 @@ release workflow publishes the section of a version as its release notes.
 ## [Unreleased]
 
 ### Changed
+- First start: choose all the messengers you use, braids then logs in to
+  each in turn (each can be skipped) and goes to the inbox. (#58)
 - Adding a WhatsApp account first explains, once, that braids is an
   unofficial client and that WhatsApp may restrict accounts using one. (#59)
 - Matrix: the recovery key prompt has a "Don’t ask again" button, instead of

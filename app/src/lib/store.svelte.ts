@@ -116,6 +116,9 @@ class Store {
   drafts = $state<Record<string, string>>({});
   toasts = $state<Toast[]>([]);
   wizardSetupId = $state(''); // open add-account wizard ('' closed, 'new' choosing protocol)
+  // first start: the messengers chosen on the welcome screen, logged in to
+  // one after the other; the first is the current setup's
+  wizardQueue = $state<string[]>([]);
   focused = $state(true);
   networkOnline = $state(true);
   staleSince = $state(0); // after sleep or a network outage, until the accounts caught up (ms, 0: fresh)
@@ -931,6 +934,13 @@ class Store {
   }
 
   // ---- setups ----
+
+  // Opens the wizard for the first of these messengers; it goes on with the
+  // others when one is done or skipped.
+  async startWizard(protocols: string[]) {
+    this.wizardSetupId = await this.addAccount(protocols[0]);
+    this.wizardQueue = protocols;
+  }
 
   async addAccount(protocol: string): Promise<string> {
     const { setupId } = await api.call('accounts.add', { protocol });
