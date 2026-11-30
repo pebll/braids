@@ -90,6 +90,19 @@ Messages that cannot be decrypted yet are shown as `🔒 waiting for keys`.
 nchat requests the keys from your other devices and the key backup, and the
 message is updated in place once the keys arrive.
 
+braids: when nobody answers within 30 seconds and the key backup cannot have
+the keys (it was checked, or the account has none), the placeholder becomes
+`🔒 can't be unlocked` (the app explains it). The message stays pending:
+keys that arrive later still unlock it.
+
+braids can also verify the device with another signed-in device by comparing
+emojis (SAS, mautrix `verificationhelper`), started in braids (Settings →
+Accounts) or on the other device (`gomx_verify.go`, protocol
+`DeviceSecurityRequest` / `DeviceSecurityNotify`). Afterwards the key backup
+key is requested from the other device (secret sharing), so older messages
+unlock. The test peer has `verifystart`, `verifyaccept`, `verifyconfirm`,
+`verifycancel` (`tests/braidsd/test_matrix_security.py`).
+
 Supported Features
 ------------------
 

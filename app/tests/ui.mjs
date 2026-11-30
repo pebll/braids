@@ -1344,9 +1344,48 @@ try {
   check(await lunch.locator('.option', { hasText: 'Salad' }).locator('.bar').evaluate((e) => e.style.width) === '0%',
     'an option without votes has no bar');
   await shot('poll');
+
+  // device verification (Dummy: "Michael's phone"), requested by the other device
+  await composer.fill('/verifyrequest');
+  await composer.press('Enter');
+  const verify = page.getByRole('dialog', { name: 'Verify this device?' });
+  await verify.waitFor();
+  check((await verify.textContent()).includes('Michael’s phone') || (await verify.textContent()).includes("Michael's phone"), 'verification: request from another device shown');
+  await shot('verify-request');
+  await verify.getByRole('button', { name: 'Decline' }).click();
+  await verify.waitFor({ state: 'detached' });
+  check(true, 'verification: request declined');
+  await composer.fill('/askrecovery off');
+  await composer.press('Enter');
+
   await page.getByRole('button', { name: 'Settings' }).click();
   await page.locator('[aria-labelledby=newchat-title]').waitFor({ state: 'detached' }).catch(() => {});
   await page.keyboard.press('Control+,');
+
+  // the device section of the account: verify with another device, the
+  // recovery key prompt turned on again after "Don't ask again"
+  await page.getByRole('button', { name: 'Accounts' }).click();
+  await page.locator('.acct-row').first().click();
+  await page.getByText('This device is not verified', { exact: true }).waitFor();
+  const askAgain = page.getByRole('switch', { name: 'Ask for the recovery key' });
+  await askAgain.waitFor();
+  check(true, 'recovery key: the switch is shown after "Don\'t ask again"');
+  await shot('settings-device');
+  await askAgain.click();
+  await askAgain.waitFor({ state: 'detached' });
+  check(true, 'recovery key: asked again, the switch is gone');
+  await page.getByRole('button', { name: 'Verify with another device' }).click();
+  const compare = page.getByRole('dialog', { name: 'Compare the emojis' });
+  await compare.waitFor();
+  check(await compare.locator('.emojis li').count() === 7, 'verification: seven emojis to compare');
+  await shot('verify-emojis');
+  await compare.getByRole('button', { name: 'They match' }).click();
+  const verified = page.getByRole('dialog', { name: 'This device is verified' });
+  await verified.waitFor();
+  await verified.getByRole('button', { name: 'Done' }).click();
+  await page.getByText('This device is verified', { exact: true }).waitFor();
+  check(!(await page.getByRole('button', { name: 'Verify with another device' }).count()), 'verification: the device shows as verified');
+  await page.getByRole('button', { name: 'Back to accounts' }).click();
 
   // remove account
   await page.getByRole('button', { name: 'Accounts' }).click();

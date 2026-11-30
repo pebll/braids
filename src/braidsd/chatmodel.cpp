@@ -1031,6 +1031,38 @@ void ChatModel::OnServiceMessage(std::shared_ptr<ServiceMessage> p_ServiceMessag
       }
       break;
 
+    case DeviceSecurityNotifyType:
+      {
+        std::shared_ptr<DeviceSecurityNotify> securityNotify =
+          std::static_pointer_cast<DeviceSecurityNotify>(p_ServiceMessage);
+        if (securityNotify->isStatus)
+        {
+          account.security = json{ { "verified", securityNotify->verified },
+                                   { "askRecovery", securityNotify->askRecovery } };
+          Emit("account.security", json{ { "accountId", accountId }, { "verified", securityNotify->verified },
+                 { "askRecovery", securityNotify->askRecovery } });
+          break;
+        }
+
+        json emojis = json::array();
+        const json parsed = json::parse(securityNotify->emojis.empty() ? "[]" : securityNotify->emojis, nullptr, false);
+        if (parsed.is_array())
+        {
+          for (const auto& item : parsed)
+          {
+            if (item.is_array() && (item.size() == 2) && item[0].is_string() && item[1].is_string())
+            {
+              emojis.push_back(json{ { "emoji", item[0] }, { "name", item[1] } });
+            }
+          }
+        }
+
+        Emit("account.verification", json{ { "accountId", accountId }, { "txnId", securityNotify->txnId },
+               { "state", securityNotify->state }, { "otherDevice", securityNotify->otherDevice },
+               { "emojis", emojis }, { "reason", securityNotify->reason } });
+      }
+      break;
+
     case EditMembersNotifyType:
       {
         std::shared_ptr<EditMembersNotify> editMembersNotify =
@@ -2964,6 +2996,40 @@ bool ChatModel::GetShowJoined(const std::string& p_AccountId)
 {
   auto ait = m_Accounts.find(p_AccountId);
   return (ait != m_Accounts.end()) && ait->second.showJoined;
+}
+
+void ChatModel::DeviceSecurity(const std::string& p_AccountId, const std::string& p_Action,
+                               const std::string& p_TxnId, const std::string& p_Value)
+{
+  GetAccountOrThrow(p_AccountId);
+  if (!HasFeature(p_AccountId, FeatureDeviceSecurity))
+  {
+    throw ApiException(ApiErrorUnsupported, "device verification is not supported for this account");
+  }
+
+  static const std::set<std::string> s_Actions =
+    { "verify", "accept", "confirm", "mismatch", "cancel", "recoveryKey", "askRecovery" };
+  if (!s_Actions.count(p_Action))
+  {
+    throw ApiException(ApiErrorInvalidParams, "unknown action " + p_Action);
+  }
+
+  if (p_TxnId.empty() && (p_Action != "verify") && (p_Action != "recoveryKey") && (p_Action != "askRecovery"))
+  {
+    throw ApiException(ApiErrorInvalidParams, "txnId missing");
+  }
+
+  std::shared_ptr<DeviceSecurityRequest> securityRequest = std::make_shared<DeviceSecurityRequest>();
+  securityRequest->action = p_Action;
+  securityRequest->txnId = p_TxnId;
+  securityRequest->value = p_Value;
+  SendProtocolRequest(p_AccountId, securityRequest);
+}
+
+json ChatModel::GetSecurity(const std::string& p_AccountId)
+{
+  auto ait = m_Accounts.find(p_AccountId);
+  return (ait != m_Accounts.end()) ? ait->second.security : json();
 }
 
 void ChatModel::DeleteChat(const std::string& p_AccountId, const std::string& p_ChatId)

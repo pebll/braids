@@ -48,6 +48,7 @@ private:
   int ShowcasePersona() const;
 
   void PerformRequest(std::shared_ptr<RequestMessage> p_RequestMessage);
+  void SendSecurity(const std::string& p_TxnId, const std::string& p_State, const std::string& p_Reason = "");
 
 private:
   std::string m_ProfileId;
@@ -55,6 +56,9 @@ private:
   std::function<void(std::shared_ptr<ServiceMessage>)> m_MessageHandler;
 
   bool m_Running = false;
+  // braids tests: device security (FeatureDeviceSecurity), see SendSecurity
+  bool m_Verified = false;
+  bool m_AskRecovery = true;
   std::thread m_Thread;
   std::deque<std::shared_ptr<RequestMessage>> m_RequestsQueue;
   std::mutex m_ProcessMutex;

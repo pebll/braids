@@ -6,6 +6,14 @@ release workflow publishes the section of a version as its release notes.
 
 ## [Unreleased]
 
+### New
+- Matrix: verify braids with another signed-in device by comparing emojis,
+  started in Settings → Accounts or on the other device (Element). Older
+  encrypted messages then unlock. (#62, #63)
+- Matrix: Settings → Accounts shows whether this device is verified, with
+  "Enter recovery key"; after "Don’t ask again" a switch turns the recovery
+  key question back on.
+
 ### Changed
 - First start: choose all the messengers you use, braids then logs in to
   each in turn (each can be skipped) and goes to the inbox. (#58)
@@ -13,6 +21,9 @@ release workflow publishes the section of a version as its release notes.
   unofficial client and that WhatsApp may restrict accounts using one. (#59)
 - Matrix: the recovery key prompt has a "Don’t ask again" button, instead of
   typing `never`. (#60)
+- Matrix: messages whose keys exist nowhere (sent before braids was signed
+  in, not in the key backup, no other device has them) say so plainly
+  instead of waiting forever. (#61)
 
 ### Fixed
 - Pinching on the touchpad no longer zooms the whole window.

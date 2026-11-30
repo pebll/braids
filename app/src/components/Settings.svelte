@@ -6,7 +6,7 @@
   braids is distributed under the GNU AGPL v3 license, see LICENSE for details.
 -->
 <script lang="ts">
-  import { Bell, Bug, ChevronLeft, Info, Keyboard, Lightbulb, Monitor, Moon, Pencil, Plus, RotateCcw, Settings as SettingsIcon, Sun, Trash2, Users, X } from '@lucide/svelte';
+  import { Bell, Bug, ChevronLeft, Info, Keyboard, Lightbulb, Monitor, Moon, Pencil, Plus, RotateCcw, Settings as SettingsIcon, ShieldAlert, ShieldCheck, Sun, Trash2, Users, X } from '@lucide/svelte';
   import * as api from '../lib/api';
   import { ACCOUNT_COLORS, protocolMeta } from '../lib/protocols';
   import {
@@ -151,6 +151,26 @@
     try {
       await api.call('accounts.setOption', { accountId: a.accountId, name: 'showJoinedMessages', value });
       a.options = { ...a.options, showJoinedMessages: value };
+    } catch (e) {
+      store.toastError(e);
+    }
+  }
+
+  // Matrix: the recovery key prompt at start, off after "Don't ask again"
+  async function setAskRecovery(value: boolean) {
+    if (!account) return;
+    try {
+      await api.call('accounts.security', { accountId: account.accountId, action: 'askRecovery', value: value ? '1' : '0' });
+    } catch (e) {
+      store.toastError(e);
+    }
+  }
+
+  async function enterRecoveryKey() {
+    if (!account) return;
+    try {
+      await api.call('accounts.security', { accountId: account.accountId, action: 'recoveryKey' });
+      ui.settingsOpen = false; // the prompt opens over the main window
     } catch (e) {
       store.toastError(e);
     }
@@ -368,6 +388,33 @@
               onclick={() => setShowJoined(!account.options?.showJoinedMessages)}></button>
           </div>
         {/if}
+        {#if account.security}
+          {@const sec = account.security}
+          <div class="device">
+            <div class="device-status" class:ok={sec.verified}>
+              {#if sec.verified}<ShieldCheck size={20} />{:else}<ShieldAlert size={20} />{/if}
+              <div class="row-text">
+                <b>{sec.verified ? 'This device is verified' : 'This device is not verified'}</b>
+                <span>{sec.verified
+                  ? 'Your other devices trust braids, and it can unlock older encrypted messages.'
+                  : 'Verify it to unlock older encrypted messages and to show it as trusted to others.'}</span>
+              </div>
+            </div>
+            {#if !sec.verified}
+              <div class="buttons">
+                <button class="btn primary" onclick={() => store.verify(account!.accountId, 'verify')} disabled={account.state !== 'online'}>Verify with another device</button>
+                <button class="btn" onclick={enterRecoveryKey} disabled={account.state !== 'online'}>Enter recovery key</button>
+              </div>
+            {/if}
+          </div>
+          {#if !sec.askRecovery}
+            <div class="row">
+              <div class="row-text"><b>Ask for the recovery key</b><span>You chose “Don’t ask again”. On: braids asks at start while this device is not verified.</span></div>
+              <button class="toggle" role="switch" aria-label="Ask for the recovery key" aria-checked={false}
+                onclick={() => setAskRecovery(true)}></button>
+            </div>
+          {/if}
+        {/if}
         <div class="buttons">
           <button class="btn danger" onclick={removeAccount} disabled={removing}><Trash2 size={16} />Remove account…</button>
         </div>
@@ -485,4 +532,8 @@
     nav { width: auto; flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--border); }
     .nav-title { display: none; }
   }
+  .device { display: flex; flex-direction: column; gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+  .device-status { display: flex; gap: 10px; align-items: flex-start; color: var(--warning); }
+  .device-status.ok { color: var(--success); }
+  .device-status :global(svg) { flex-shrink: 0; margin-top: 2px; }
 </style>

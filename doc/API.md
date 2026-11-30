@@ -1,7 +1,7 @@
 braidsd API
 ===========
 
-Status: draft, API version `0.17.0`. The API is JSON-RPC 2.0
+Status: draft, API version `0.18.0`. The API is JSON-RPC 2.0
 with one JSON object per line, served on a Unix socket and/or stdin/stdout.
 
 Transport
@@ -59,7 +59,11 @@ Objects
                       "limitedReactions", "readReceiptsPerMessage",
                       "avatars", "descriptions", "joinChat", "createGroup", "editMembers", "muteChat",
                       "polls", "pollsInGroupsOnly"},
-     "options": {"showJoinedMessages"}}   (braids' own, `accounts.setOption`)
+     "options": {"showJoinedMessages"},   (braids' own, `accounts.setOption`)
+     "security": {"verified", "askRecovery"} | null}
+                  (Matrix: this device is verified (cross-signed); the
+                  recovery key is asked for at start, off after "Don't ask
+                  again"; null for other messengers and until known)
 
 - **Chat**
 
@@ -171,6 +175,7 @@ Methods
 | `media.list` | `kind` (`media`: images and videos, stickers not included, `files`, `links`, `pinned`: pinned messages), `accountId`? and `chatId`? (all chats/accounts without), `beforeTime`? (ms, from `nextBefore`), `limit`? (60, max 200) | `{items: [Message] newest first, nextBefore}` (`nextBefore` 0: no more); from the history cache and the loaded messages, `files.download` works for these too |
 | `messages.search` | `text` (case-insensitive for ASCII letters), `accountId`? and `chatId`? (all chats/accounts without), `beforeTime`?, `limit`? (40, max 200) | `{items: [Message] newest first, nextBefore}` like `media.list`; group events are left out |
 | `members.get` | `accountId`, `chatId` | `{accountId, chatId, members: [Contact + canRemove], canAdd}` (async; `canAdd`: self may add members, `canRemove` per member: self may remove them; both false without capability `editMembers`) |
+| `accounts.security` | `accountId`, `action`, `txnId`? (`accept`, `confirm`, `mismatch`, `cancel`), `value`? (`askRecovery`: `"1"` / `"0"`) | `{}`; Matrix device security (`Account.security` not null): `verify` asks the own other devices to verify this one by comparing emojis, `accept` a request from another device, `confirm` (the emojis match) or `mismatch`, `cancel`; progress as `account.verification`. `recoveryKey` asks for the recovery key now (an `account.auth` prompt), `askRecovery` turns the prompt at start on or off; the status as `account.security` |
 | `members.add` | `accountId`, `chatId`, `userIds` (at least one; capability `editMembers`; Matrix: invites them) | `{}`, then `members.edited` and, on success, `members.updated` |
 | `members.remove` | `accountId`, `chatId`, `userId` (capability `editMembers`; Matrix: kicks them) | `{}`, then `members.edited` and, on success, `members.updated` |
 | `messages.get` | `accountId`, `chatId`, `fromMsgId`? (latest), `limit`? (30) | `{accountId, chatId, fromMsgId, messages: [Message] oldest first, timedOut}` (async, from cache or server) |
@@ -203,6 +208,8 @@ Events
 | `account.setupFailed` | `{setupId, message}` (details were sent as `account.auth` error steps) |
 | `account.removed` | `{accountId}` |
 | `account.state` | `{accountId, state, error, syncing}` (`syncing`: the protocol is fetching or syncing, e.g. catching up after a reconnect) |
+| `account.security` | `{accountId, verified, askRecovery}` (Matrix: the device's status, see `Account.security`) |
+| `account.verification` | `{accountId, txnId, state, otherDevice, emojis: [{emoji, name}], reason}`; `state`: `requested` (another device asks: `accept` or `cancel`), `waiting` (for the other device), `emojis` (compare: `confirm` or `mismatch`), `done`, `cancelled` (`reason` for the user) |
 | `account.connected` | `{accountId, success}` (protocol login done, chats are being fetched) |
 | `chat.updated` | `Chat` (new or changed) |
 | `chat.created` | `{accountId, chatId}` (after `chats.create`) |
