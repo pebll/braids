@@ -43,12 +43,13 @@ class Settings {
   chatPreview = $state(true); // hovering a chat in the list previews its messages
   accounts = $state<Record<string, AccountMeta>>({});
   categories = $state<Record<string, ChatCategory>>({}); // chat key -> category
+  noticesSeen = $state<string[]>([]); // protocols whose one-time notice was confirmed (protocols.ts)
   keybinds = $state<Partial<Record<string, string[]>>>({}); // action -> combos, only changed ones (keybinds.svelte.ts)
 
   constructor() {
     try {
       const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}');
-      for (const k of ['theme', 'textSize', 'notifications', 'notificationPreview', 'closeToTray', 'sidebarCollapsed', 'enterSends', 'linkPreviews', 'videosExternal', 'checkUpdates', 'chatListWidth', 'favorites', 'sidebarCounts', 'chatPreview', 'accounts', 'categories', 'keybinds'] as const) {
+      for (const k of ['theme', 'textSize', 'notifications', 'notificationPreview', 'closeToTray', 'sidebarCollapsed', 'enterSends', 'linkPreviews', 'videosExternal', 'checkUpdates', 'chatListWidth', 'favorites', 'sidebarCounts', 'chatPreview', 'accounts', 'categories', 'noticesSeen', 'keybinds'] as const) {
         if (saved[k] !== undefined && (k !== 'textSize' || Number.isFinite(saved[k]) && saved[k] >= 50 && saved[k] <= 200)) (this as any)[k] = saved[k];
       }
     } catch {
@@ -75,6 +76,7 @@ class Settings {
         chatPreview: this.chatPreview,
         accounts: this.accounts,
         categories: this.categories,
+        noticesSeen: this.noticesSeen,
         keybinds: this.keybinds,
       }));
     } catch {

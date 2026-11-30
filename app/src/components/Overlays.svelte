@@ -50,7 +50,10 @@
   function onKey(e: KeyboardEvent) {
     if (e.key !== 'Escape') return;
     if (ui.menu) ui.menu = null;
-    else if (ui.confirmRequest) answer(false);
+    else if (ui.confirmRequest) {
+      e.preventDefault(); // the dialog below stays open
+      answer(false);
+    }
   }
 
   function onMenuKey(e: KeyboardEvent) {

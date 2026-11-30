@@ -10,7 +10,7 @@
 -->
 <script lang="ts">
   import { ChevronLeft, ChevronRight, CircleAlert, LoaderCircle, Lock, RotateCw, TriangleAlert, X } from '@lucide/svelte';
-  import { protocolMeta, stepTitle } from '../lib/protocols';
+  import { confirmNotice, protocolMeta, stepTitle } from '../lib/protocols';
   import { store } from '../lib/store.svelte';
   import { availableProtocols } from '../lib/visible';
   import AuthStep from './AuthStep.svelte';
@@ -39,6 +39,7 @@
     if (starting) return;
     starting = protocol;
     try {
+      if (!(await confirmNotice(protocol))) return;
       store.wizardSetupId = await store.addAccount(protocol);
     } catch (e) {
       store.toastError(e);
@@ -67,7 +68,7 @@
   }
 
   function onKey(e: KeyboardEvent) {
-    if (e.key === 'Escape') close();
+    if (e.key === 'Escape' && !e.defaultPrevented) close(); // not when it closed a confirmation
   }
 </script>
 

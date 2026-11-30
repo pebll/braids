@@ -63,6 +63,32 @@ try {
   check(true, 'welcome screen without accounts');
   await shot('welcome');
 
+  // WhatsApp's one-time notice (only when braidsd has WhatsApp)
+  const whatsapp = page.getByRole('button', { name: /^WhatsApp/ });
+  if (await whatsapp.count()) {
+    const notice = page.getByRole('alertdialog', { name: 'Before you link WhatsApp' });
+    const seen = () => page.evaluate(() => JSON.parse(localStorage.getItem('braids.settings.v1') ?? '{}').noticesSeen ?? []);
+    const closeWizard = async () => {
+      await page.waitForTimeout(500);
+      if (await page.locator('.wizard').count()) await page.locator('.wizard').getByRole('button', { name: 'Close' }).click();
+      await page.locator('.wizard').waitFor({ state: 'detached' });
+    };
+    await whatsapp.click();
+    await notice.waitFor();
+    await page.keyboard.press('Escape');
+    await notice.waitFor({ state: 'detached' });
+    check(!(await page.locator('.wizard').count()) && !(await seen()).includes('WhatsAppMd'), 'WhatsApp notice: cancel adds no account');
+    await whatsapp.click();
+    await notice.getByRole('button', { name: 'I understand, continue' }).click();
+    await notice.waitFor({ state: 'detached' });
+    check((await seen()).includes('WhatsAppMd'), 'WhatsApp notice: confirmed once, remembered');
+    await closeWizard();
+    await whatsapp.click();
+    await page.waitForTimeout(500);
+    check(!(await notice.count()), 'WhatsApp notice: not shown again');
+    await closeWizard();
+  }
+
   // add account
   await page.getByRole('button', { name: /Dummy/ }).click();
   await page.locator('#auth-input').waitFor();

@@ -10,7 +10,7 @@
 <script lang="ts">
   import { ChevronRight, LoaderCircle, Lock, TriangleAlert } from '@lucide/svelte';
   import * as api from '../lib/api';
-  import { protocolMeta } from '../lib/protocols';
+  import { confirmNotice, protocolMeta } from '../lib/protocols';
   import { store } from '../lib/store.svelte';
   import { ui } from '../lib/ui.svelte';
   import { availableProtocols } from '../lib/visible';
@@ -24,6 +24,7 @@
     if (starting) return;
     starting = protocol;
     try {
+      if (!(await confirmNotice(protocol))) return;
       store.wizardSetupId = await store.addAccount(protocol);
     } catch (e) {
       store.toastError(e);
