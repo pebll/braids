@@ -154,7 +154,11 @@ impl Daemon {
     }
 
     /// A braidsd that keeps running across app restarts would hide an update
-    /// (or a rebuild): restart it when its binary is newer than the process.
+    /// (or a rebuild): restart it when it is another version than the app
+    /// (braidsd takes its version from tauri.conf.json, like the app), or
+    /// when its binary is newer than the process. The version matters for
+    /// Nix and Flatpak, whose files all carry the same old time (#53).
+    /// Checked once per app start, so a mismatched braidsd cannot loop.
     fn restart_if_outdated(&self) {
         for _ in 0..50 {
             if self.is_connected() {
@@ -163,6 +167,15 @@ impl Daemon {
             thread::sleep(Duration::from_millis(100));
         }
         let Ok(hello) = self.call("hello", json!({})) else { return };
+        let version = hello.get("version").and_then(Value::as_str).unwrap_or("");
+        if !version.is_empty() && version != env!("CARGO_PKG_VERSION") {
+            eprintln!(
+                "braids: the running braidsd is version {version}, the app {}: restarting it",
+                env!("CARGO_PKG_VERSION")
+            );
+            let _ = self.call("daemon.shutdown", json!({}));
+            return;
+        }
         let Some(start_ms) = hello.get("startTime").and_then(Value::as_i64) else { return };
         let modified_ms = std::fs::metadata(find_braidsd())
             .and_then(|m| m.modified())

@@ -17,6 +17,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/rs/zerolog"
@@ -140,6 +141,15 @@ type MxConn struct {
 
 	backupKey     *backup.MegolmBackupKey
 	backupVersion id.KeyBackupVersion
+
+	// the running sync: cancelled by MxReconnect and the watchdog, which
+	// mautrix's StopSync cannot do (it only acts after a successful sync, not
+	// in a request hanging on a dead connection or in the wait after a
+	// failure) (#54)
+	syncMu       sync.Mutex
+	syncCancel   context.CancelFunc
+	syncer       *MxSyncer
+	lastActivity atomic.Int64 // unix ms of the last sync answer or failure
 }
 
 var connsMutex sync.Mutex
@@ -598,6 +608,11 @@ func MxReconnect(connId int) int {
 		return -1
 	}
 
+	// the next failure waits a second again, not the grown backoff
+	if conn.syncer != nil {
+		conn.syncer.failCount.Store(0)
+	}
+
 	conn.mu.Lock()
 	running := conn.running
 	client := conn.client
@@ -611,7 +626,47 @@ func MxReconnect(connId int) int {
 	}
 
 	client.StopSync()
+	conn.cancelSync()
 	return 0
+}
+
+// cancelSync aborts the running sync request (or the wait after a failed
+// one); the run loop starts a new sync at once.
+func (conn *MxConn) cancelSync() {
+	conn.syncMu.Lock()
+	cancel := conn.syncCancel
+	conn.syncMu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+}
+
+// syncWatchdog restarts a sync that has had neither an answer nor an error
+// for a while: the long-poll answers within 30 s, so the request hangs on a
+// connection the network change killed (no reconnect from the app, e.g.
+// when the computer did not notice the network going away).
+func (conn *MxConn) syncWatchdog(ctx context.Context) {
+	ticker := time.NewTicker(syncWatchdogTick)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			idle := time.Since(time.UnixMilli(conn.lastActivity.Load()))
+			if idle > syncStuckAfter {
+				LOG_INFO(fmt.Sprintf("no sync answer for %ds, restarting the sync", int(idle.Seconds())))
+				conn.lastActivity.Store(time.Now().UnixMilli())
+				conn.mu.Lock()
+				client := conn.client
+				conn.mu.Unlock()
+				if client != nil && client.Client != nil {
+					client.Client.CloseIdleConnections()
+				}
+				conn.cancelSync()
+			}
+		}
+	}
 }
 
 // MxWaitReady waits until crypto is initialized. Returns 0 if ready.
@@ -678,6 +733,7 @@ func (conn *MxConn) run(pickleKey []byte) {
 	client.DeviceID = session.DeviceID
 	client.Log = newLogger()
 	syncer := &MxSyncer{DefaultSyncer: mautrix.NewDefaultSyncer(), conn: conn}
+	conn.syncer = syncer
 	syncer.FilterJSON = &mautrix.Filter{
 		Room: &mautrix.RoomFilter{
 			Timeline: &mautrix.FilterPart{Limit: 30},
@@ -752,8 +808,15 @@ func (conn *MxConn) run(pickleKey []byte) {
 	go conn.retryAllPending()
 
 	CMxSetStatus(conn.connId, FlagSyncing)
+	go conn.syncWatchdog(ctx)
 	for attempt := 0; ; attempt++ {
-		err = client.SyncWithContext(ctx)
+		syncCtx, syncCancel := context.WithCancel(ctx)
+		conn.syncMu.Lock()
+		conn.syncCancel = syncCancel
+		conn.syncMu.Unlock()
+		conn.lastActivity.Store(time.Now().UnixMilli())
+		err = client.SyncWithContext(syncCtx)
+		syncCancel()
 		if ctx.Err() != nil {
 			break
 		}
@@ -763,8 +826,8 @@ func (conn *MxConn) run(pickleKey []byte) {
 			break
 		}
 
-		if err == nil {
-			// stopped by MxReconnect: sync again right away
+		if err == nil || syncCtx.Err() != nil {
+			// stopped by MxReconnect or the watchdog: sync again right away
 			LOG_DEBUG("sync restarted")
 			attempt = -1
 			continue
@@ -813,19 +876,26 @@ func (conn *MxConn) reportTokenInvalid() {
 type MxSyncer struct {
 	*mautrix.DefaultSyncer
 	conn      *MxConn
-	failCount int
+	failCount atomic.Int32
 }
+
+const (
+	syncWatchdogTick = 15 * time.Second
+	syncStuckAfter   = 90 * time.Second
+	syncMaxBackoff   = 15 * time.Second // waits after failed syncs: 1, 2, 4, 8, 15, 15, ... s
+)
 
 func (s *MxSyncer) ProcessResponse(ctx context.Context, res *mautrix.RespSync, since string) error {
 	if err := s.DefaultSyncer.ProcessResponse(ctx, res, since); err != nil {
 		return err
 	}
 
-	if s.failCount > 0 || !s.conn.firstSync {
+	s.conn.lastActivity.Store(time.Now().UnixMilli())
+	if s.failCount.Load() > 0 || !s.conn.firstSync {
 		CMxClearStatus(s.conn.connId, FlagOffline|FlagConnecting)
 		CMxSetStatus(s.conn.connId, FlagOnline)
 	}
-	s.failCount = 0
+	s.failCount.Store(0)
 
 	s.conn.handleSync(ctx, res, since)
 	return nil
@@ -840,14 +910,15 @@ func (s *MxSyncer) OnFailedSync(res *mautrix.RespSync, err error) (time.Duration
 		return 0, err
 	}
 
-	s.failCount++
-	if s.failCount == 1 {
+	s.conn.lastActivity.Store(time.Now().UnixMilli())
+	n := s.failCount.Add(1)
+	if n == 1 {
 		LOG_WARNING(fmt.Sprintf("sync failed: %v", err))
 		CMxClearStatus(s.conn.connId, FlagOnline)
 		CMxSetStatus(s.conn.connId, FlagConnecting)
 	}
 
-	return backoffDelay(s.failCount - 1), nil
+	return min(backoffDelay(int(n)-1), syncMaxBackoff), nil
 }
 
 // zerolog -> nchat log bridge. Only info and above is forwarded, as mautrix
