@@ -27,6 +27,7 @@
   import ShortcutsDialog from './components/ShortcutsDialog.svelte';
   import Sidebar from './components/Sidebar.svelte';
   import Welcome from './components/Welcome.svelte';
+  import VerifyDialog from './components/VerifyDialog.svelte';
   import Wizard from './components/Wizard.svelte';
   import { copyShortcut, editLastOwnMessage } from './lib/actions';
   import * as api from './lib/api';
@@ -41,6 +42,13 @@
   // the wizard stays over the main layout while a new account syncs
   const welcome = $derived(store.synced && store.accountList.length === 0 && store.setups[store.wizardSetupId]?.done !== 'added');
   const prompt = $derived(Object.values(store.accountPrompts)[0]);
+  // the recovery key is no longer needed once the device was verified
+  // another way (with another device): as "Not now"
+  $effect(() => {
+    if (prompt?.field === 'recoveryKey' && prompt.accountId && store.accounts[prompt.accountId]?.security?.verified) {
+      store.authCancel({ accountId: prompt.accountId });
+    }
+  });
 
   $effect(() => {
     if (store.connected) everConnected = true;
@@ -369,6 +377,7 @@
 {#if ui.addMembersFor}<AddMembers chatKey={ui.addMembersFor} />{/if}
 {#if ui.media}<MediaDialog scope={ui.media.chatKey} />{/if}
 {#if prompt && !store.wizardSetupId}<AccountPrompt {prompt} />{/if}
+{#if store.verification}<VerifyDialog />{/if}
 <Overlays />
 {#if ui.textSizeNotice}
   <div class="text-size-notice" role="status" aria-live="polite">Text size: {ui.textSizeNotice} %</div>

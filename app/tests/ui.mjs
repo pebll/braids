@@ -39,6 +39,15 @@ function check(cond, msg) {
   console.log(`ok - ${msg}`);
 }
 
+// the help entries the app links to exist on the website's help page
+{
+  const page = fs.readFileSync(path.join(appDir, '../site/help.html'), 'utf8');
+  const helpTs = fs.readFileSync(path.join(appDir, 'src/lib/help.ts'), 'utf8');
+  const topics = [...helpTs.slice(helpTs.indexOf('type HelpTopic'), helpTs.indexOf(';', helpTs.indexOf('type HelpTopic'))).matchAll(/'([a-z-]+)'/g)].map((m) => m[1]);
+  const missing = topics.filter((t) => !page.includes(`id="${t}"`));
+  check(topics.length >= 8 && !missing.length, `help page has every help topic${missing.length ? `, missing: ${missing.join(', ')}` : ''}`);
+}
+
 const confdir = fs.mkdtempSync(path.join(os.tmpdir(), 'braids-ui-'));
 const daemon = spawn(braidsd, ['--confdir', confdir], { stdio: ['ignore', 'ignore', 'inherit'] });
 process.env.BRAIDS_CONFDIR = confdir;
@@ -52,10 +61,11 @@ const url = server.resolvedUrls.local[0];
 const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
 const errors = [];
 try {
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, permissions: ['microphone', 'clipboard-read', 'clipboard-write'] });
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: shots ? 2 : 1, permissions: ['microphone', 'clipboard-read', 'clipboard-write'] });
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && !m.text().includes('Notification') && errors.push(m.text()));
-  const shot = async (name) => shots && (await page.screenshot({ path: path.join(shots, `${name}.png`) }));
+  // (after dialogs and menus finished fading in)
+  const shot = async (name) => shots && (await page.waitForTimeout(400), await page.screenshot({ path: path.join(shots, `${name}.png`) }));
   const composer = page.locator('textarea[aria-label=Message]');
 
   await page.goto(url);
@@ -63,8 +73,57 @@ try {
   check(true, 'welcome screen without accounts');
   await shot('welcome');
 
+  // the welcome screen: choose messengers, then connect them one by one
+  const card = (name) => page.getByRole('checkbox', { name }); // substring: Dummy's badge is a letter
+  const connect = page.getByRole('button', { name: /^Connect / });
+  check(await page.getByRole('button', { name: 'Choose at least one' }).isDisabled(), 'welcome: nothing chosen, nothing to connect');
+
+  // WhatsApp's one-time notice (only when braidsd has WhatsApp)
+  if (await card('WhatsApp').count()) {
+    const notice = page.getByRole('alertdialog', { name: 'Before you link WhatsApp' });
+    const seen = () => page.evaluate(() => JSON.parse(localStorage.getItem('braids.settings.v1') ?? '{}').noticesSeen ?? []);
+    const closeWizard = async () => {
+      await page.locator('.wizard').waitFor();
+      await page.locator('.wizard').getByRole('button', { name: 'Close' }).click();
+      await page.locator('.wizard').waitFor({ state: 'detached' });
+    };
+    await card('WhatsApp').click();
+    await connect.click();
+    await notice.waitFor();
+    await shot('whatsapp-notice');
+    await page.keyboard.press('Escape');
+    await notice.waitFor({ state: 'detached' });
+    check(!(await page.locator('.wizard').count()) && !(await seen()).includes('WhatsAppMd')
+      && (await card('WhatsApp').getAttribute('aria-checked')) === 'false', 'WhatsApp notice: cancel adds no account');
+    await card('WhatsApp').click();
+    await connect.click();
+    await notice.getByRole('button', { name: 'I understand, continue' }).click();
+    await notice.waitFor({ state: 'detached' });
+    check((await seen()).includes('WhatsAppMd'), 'WhatsApp notice: confirmed once, remembered');
+    await closeWizard();
+    await connect.click();
+    await page.waitForTimeout(500);
+    check(!(await notice.count()), 'WhatsApp notice: not shown again');
+    await closeWizard();
+    await card('WhatsApp').click();
+  }
+
+  // several messengers (only when braidsd has Matrix): Matrix is skipped below
+  const withMatrix = (await card('Matrix').count()) > 0;
+  if (withMatrix) await card('Matrix').click();
+  await card('Dummy').click();
+  await shot('welcome-chosen');
+  await connect.click();
+  if (withMatrix) {
+    // in display order: Matrix first, skipped, then Dummy
+    await page.locator('.wizard .queue').waitFor();
+    check(await page.locator('.wizard .queue').getAttribute('aria-label') === 'Messenger 1 of 2', 'welcome: the wizard shows messenger 1 of 2');
+    await shot('wizard-queue');
+    await page.locator('.wizard').getByRole('button', { name: 'Skip', exact: true }).click();
+    await page.locator('.wizard .queue[aria-label="Messenger 2 of 2"]').waitFor();
+    check(true, 'welcome: skipping a messenger goes on to the next');
+  }
   // add account
-  await page.getByRole('button', { name: /Dummy/ }).click();
   await page.locator('#auth-input').waitFor();
   check((await page.locator('label[for=auth-input]').textContent()) === 'Phone number', 'wizard asks for phone');
   await page.fill('#auth-input', '+46 700 1234');
@@ -1295,9 +1354,55 @@ try {
   check(await lunch.locator('.option', { hasText: 'Salad' }).locator('.bar').evaluate((e) => e.style.width) === '0%',
     'an option without votes has no bar');
   await shot('poll');
+
+  // Matrix messages without their keys (#61), explained
+  await composer.fill('/locked');
+  await composer.press('Enter');
+  await page.getByText('This message can’t be unlocked').waitFor();
+  check(await page.getByText('Encrypted — waiting for the key').count() > 0, 'locked messages: waiting and final, explained');
+  await shot('locked-messages');
+
+  // device verification (Dummy: "Michael's phone"), requested by the other device
+  await composer.fill('/verifyrequest');
+  await composer.press('Enter');
+  const verify = page.getByRole('dialog', { name: 'Verify this device?' });
+  await verify.waitFor();
+  check((await verify.textContent()).includes('Michael’s phone') || (await verify.textContent()).includes("Michael's phone"), 'verification: request from another device shown');
+  await shot('verify-request');
+  await verify.getByRole('button', { name: 'Decline' }).click();
+  await verify.waitFor({ state: 'detached' });
+  check(true, 'verification: request declined');
+  await composer.fill('/askrecovery off');
+  await composer.press('Enter');
+
   await page.getByRole('button', { name: 'Settings' }).click();
   await page.locator('[aria-labelledby=newchat-title]').waitFor({ state: 'detached' }).catch(() => {});
   await page.keyboard.press('Control+,');
+
+  // the device section of the account: verify with another device, the
+  // recovery key prompt turned on again after "Don't ask again"
+  await page.getByRole('button', { name: 'Accounts' }).click();
+  await page.locator('.acct-row').first().click();
+  await page.getByText('This device is not verified', { exact: true }).waitFor();
+  const askAgain = page.getByRole('switch', { name: 'Ask for the recovery key' });
+  await askAgain.waitFor();
+  check(true, 'recovery key: the switch is shown after "Don\'t ask again"');
+  await shot('settings-device');
+  await askAgain.click();
+  await askAgain.waitFor({ state: 'detached' });
+  check(true, 'recovery key: asked again, the switch is gone');
+  await page.getByRole('button', { name: 'Verify with another device' }).click();
+  const compare = page.getByRole('dialog', { name: 'Compare the emojis' });
+  await compare.waitFor();
+  check(await compare.locator('.emojis li').count() === 7, 'verification: seven emojis to compare');
+  await shot('verify-emojis');
+  await compare.getByRole('button', { name: 'They match' }).click();
+  const verified = page.getByRole('dialog', { name: 'This device is verified' });
+  await verified.waitFor();
+  await verified.getByRole('button', { name: 'Done' }).click();
+  await page.getByText('This device is verified', { exact: true }).waitFor();
+  check(!(await page.getByRole('button', { name: 'Verify with another device' }).count()), 'verification: the device shows as verified');
+  await page.getByRole('button', { name: 'Back to accounts' }).click();
 
   // remove account
   await page.getByRole('button', { name: 'Accounts' }).click();

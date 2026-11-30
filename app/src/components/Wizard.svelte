@@ -7,10 +7,13 @@
 
   Add-account modal: 1 choose protocol, 2 the protocol's login steps (from
   account.auth events), 3 syncing. Closing it cancels a pending setup.
+  From the welcome screen it goes through several messengers in turn
+  (store.wizardQueue): each can be skipped, closing ends the whole flow.
 -->
 <script lang="ts">
   import { ChevronLeft, ChevronRight, CircleAlert, LoaderCircle, Lock, RotateCw, TriangleAlert, X } from '@lucide/svelte';
-  import { protocolMeta, stepTitle } from '../lib/protocols';
+  import { confirmNotice, protocolMeta, stepTitle } from '../lib/protocols';
+  import { errorTopic, openHelp } from '../lib/help';
   import { store } from '../lib/store.svelte';
   import { availableProtocols } from '../lib/visible';
   import AuthStep from './AuthStep.svelte';
@@ -24,6 +27,10 @@
   const chatCount = $derived(setup?.accountId ? Object.values(store.chats).filter((c) => c.accountId === setup.accountId).length : 0);
   const syncDone = $derived(!!setup?.accountId && !!store.connectedAccounts[setup.accountId]);
   let starting = $state('');
+  // first start with several messengers: this one's place and the next one
+  const queueIndex = $derived(setup ? store.wizardQueue.indexOf(setup.protocol) : -1);
+  const next = $derived(queueIndex >= 0 ? store.wizardQueue[queueIndex + 1] : undefined);
+  const inQueue = $derived(queueIndex >= 0 && store.wizardQueue.length > 1);
 
   const title = $derived.by(() => {
     if (!setup) return 'Add an account';
@@ -39,6 +46,7 @@
     if (starting) return;
     starting = protocol;
     try {
+      if (!(await confirmNotice(protocol))) return;
       store.wizardSetupId = await store.addAccount(protocol);
     } catch (e) {
       store.toastError(e);
@@ -50,11 +58,20 @@
   async function close() {
     if (setup && setup.done === 'no') await store.authCancel({ setupId: setup.setupId });
     store.wizardSetupId = '';
+    store.wizardQueue = [];
   }
 
   async function back() {
+    if (inQueue) return close();
     if (setup && setup.done === 'no') await store.authCancel({ setupId: setup.setupId });
     store.wizardSetupId = 'new';
+  }
+
+  // first start: on to the next messenger, or done
+  async function skip() {
+    if (setup && setup.done === 'no') await store.authCancel({ setupId: setup.setupId });
+    if (next) choose(next);
+    else finish();
   }
 
   function retry() {
@@ -62,12 +79,14 @@
   }
 
   function finish() {
-    if (setup?.accountId) store.filter = { kind: 'all' };
+    if (next) return void choose(next);
+    if (setup?.accountId || store.accountList.length) store.filter = { kind: 'all' };
     store.wizardSetupId = '';
+    store.wizardQueue = [];
   }
 
   function onKey(e: KeyboardEvent) {
-    if (e.key === 'Escape') close();
+    if (e.key === 'Escape' && !e.defaultPrevented) close(); // not when it closed a confirmation
   }
 </script>
 
@@ -81,9 +100,18 @@
       {:else}
         <span class="w28"></span>
       {/if}
-      <div class="steps" aria-label="Step {stage} of 3">
-        {#each [1, 2, 3] as s}<span class:on={s === stage} class:done={s < stage}></span>{/each}
-      </div>
+      {#if inQueue}
+        <div class="queue" aria-label="Messenger {queueIndex + 1} of {store.wizardQueue.length}">
+          {#each store.wizardQueue as p, i}
+            {@const pm = protocolMeta(p)}
+            <span class:on={i === queueIndex} class:done={i < queueIndex} title={pm.name}><ProtocolBadge protocol={p} color={`var(--acct-${pm.color})`} size={20} /></span>
+          {/each}
+        </div>
+      {:else}
+        <div class="steps" aria-label="Step {stage} of 3">
+          {#each [1, 2, 3] as s}<span class:on={s === stage} class:done={s < stage}></span>{/each}
+        </div>
+      {/if}
       <button class="icon-btn sm" aria-label="Close" onclick={close}><X size={18} /></button>
     </div>
 
@@ -108,9 +136,14 @@
         </div>
         <p class="note"><Lock size={13} />Credentials and messages are stored only on this computer.</p>
       {:else if setup && setup.done === 'failed'}
-        <div class="banner danger"><CircleAlert size={18} /><span><b>{setup.failMessage}</b>{#if setup.error && setup.error !== setup.failMessage}<br />{setup.error}{/if}</span></div>
+        <div class="banner danger"><CircleAlert size={18} /><span><b>{setup.failMessage}</b>{#if setup.error && setup.error !== setup.failMessage}<br />{setup.error}{/if}
+          <br /><button class="link-btn" onclick={() => openHelp(errorTopic(setup.protocol, setup.error || setup.failMessage, true))}>Help with signing in</button></span></div>
         <div class="foot">
-          <button class="btn ghost" onclick={() => (store.wizardSetupId = '')}>Close</button>
+          {#if inQueue}
+            <button class="btn ghost" onclick={skip}>{next ? `Skip — on to ${protocolMeta(next).name}` : 'Skip'}</button>
+          {:else}
+            <button class="btn ghost" onclick={() => (store.wizardSetupId = '')}>Close</button>
+          {/if}
           <button class="btn primary" onclick={retry}><RotateCw size={16} />Try again</button>
         </div>
       {:else if stage === 3 && setup}
@@ -123,20 +156,21 @@
           </p>
         </div>
         <div class="foot">
-          <button class="btn primary" onclick={finish}>Done — go to inbox</button>
+          <button class="btn primary" onclick={finish}>{next ? `Next: ${protocolMeta(next).name}` : 'Done — go to inbox'}</button>
         </div>
       {:else if setup}
         {#if setup.prompt && setup.prompt.step !== 'error'}
           {#if setup.prompt.step === 'qr' && meta?.linkHint}<p class="sub">{meta.linkHint}</p>{/if}
           {#if setup.error && setup.prompt.step !== 'input'}
-            <div class="banner danger"><CircleAlert size={18} /><span>{setup.error}</span></div>
+            <div class="banner danger"><CircleAlert size={18} /><span>{setup.error} <button class="link-btn" onclick={() => openHelp(errorTopic(setup.protocol, setup.error, true))}>Help</button></span></div>
           {/if}
           <AuthStep protocol={setup.protocol} prompt={setup.prompt} error={setup.prompt.step === 'input' ? setup.error : ''} working={setup.working}
-            onSubmit={(v) => store.authInput({ setupId: setup.setupId }, setup.prompt!.field, v)} onCancel={close} />
+            onSubmit={(v) => store.authInput({ setupId: setup.setupId }, setup.prompt!.field, v)}
+            onCancel={inQueue ? skip : close} cancelLabel={inQueue ? 'Skip' : 'Cancel'} />
         {:else}
-          {#if setup.error}<div class="banner danger"><CircleAlert size={18} /><span>{setup.error}</span></div>{/if}
+          {#if setup.error}<div class="banner danger"><CircleAlert size={18} /><span>{setup.error} <button class="link-btn" onclick={() => openHelp(errorTopic(setup.protocol, setup.error, true))}>Help</button></span></div>{/if}
           <div class="connecting"><LoaderCircle size={18} class="spin" />Connecting to {meta?.name}…</div>
-          <div class="foot"><button class="btn ghost" onclick={close}>Cancel</button></div>
+          <div class="foot"><button class="btn ghost" onclick={inQueue ? skip : close}>{inQueue ? 'Skip' : 'Cancel'}</button></div>
         {/if}
       {/if}
     </div>
@@ -151,6 +185,10 @@
   .steps span { width: 6px; height: 6px; border-radius: 3px; background: var(--border-strong); transition: width var(--duration-base) var(--ease); }
   .steps span.on { width: 18px; background: var(--accent); }
   .steps span.done { background: var(--accent); }
+  .queue { display: flex; gap: 8px; align-items: center; }
+  .queue span { display: flex; opacity: 0.35; transition: opacity var(--duration-base) var(--ease); }
+  .queue span.on { opacity: 1; }
+  .queue span.done { opacity: 0.8; }
   .dialog-head { padding-top: 10px; }
   .protocols { display: flex; flex-direction: column; gap: 8px; }
   .proto {

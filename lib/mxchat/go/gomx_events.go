@@ -32,6 +32,11 @@ const (
 
 const utdText = "🔒 waiting for keys"
 
+// braids: the keys of the message exist nowhere this device can get them
+// (key backup checked or none, other devices asked); the message still
+// unlocks if they arrive after all (#61)
+const utdFinalText = "🔒 can't be unlocked"
+
 type OutMsg struct {
 	ChatID     string
 	MsgID      string
