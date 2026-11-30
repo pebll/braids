@@ -4,6 +4,8 @@
 //
 // braids is distributed under the GNU AGPL v3 license, see LICENSE for details.
 
+import * as api from './api';
+import { settings } from './settings.svelte';
 import type { Message } from './types';
 
 export interface MenuItem {
@@ -114,5 +116,10 @@ export const ui = new Ui();
 // Opens the image viewer on one of several images (paths of local files).
 export function openLightbox(items: LightboxItem[], path: string) {
   const index = Math.max(0, items.findIndex((it) => it.path === path));
+  // videos in the system's video player (setting, #55)
+  if (settings.videosExternal && items[index]?.path === path && items[index].video) {
+    api.openPath(path).catch((e) => console.warn('open video', e));
+    return;
+  }
   ui.lightbox = { items: items.length ? items : [{ path, name: path.split('/').pop() ?? '' }], index };
 }

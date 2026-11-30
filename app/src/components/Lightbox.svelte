@@ -13,6 +13,7 @@
   import { ChevronLeft, ChevronRight, Copy, Download, ExternalLink, MessageSquareText, X, ZoomIn, ZoomOut } from '@lucide/svelte';
   import * as api from '../lib/api';
   import { mediaSrc } from '../lib/media';
+  import { settings } from '../lib/settings.svelte';
   import { chatKey, store } from '../lib/store.svelte';
   import { ui } from '../lib/ui.svelte';
 
@@ -197,7 +198,12 @@
       onpointerup={onPointerUp}
     >
       {#if isVideo}
-        {#if videoFailed}
+        {#if settings.videosExternal}
+          <div class="lb-failed">
+            <p>Videos play in your video player (Settings → General).</p>
+            <button class="btn" onclick={() => api.openPath(item.path).catch((e) => store.toastError(e))}><ExternalLink size={16} />Open in the video player</button>
+          </div>
+        {:else if videoFailed}
           <div class="lb-failed">
             <p>This video cannot be played here.</p>
             <small>Most videos (MP4, H.264) need GStreamer's libav plugin:<br />

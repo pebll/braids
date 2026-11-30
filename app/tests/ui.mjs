@@ -397,6 +397,17 @@ try {
   await page.locator('.lightbox img').waitFor();
   check(true, 'viewer switches from a video to the images');
   await page.keyboard.press('Escape');
+  // setting: videos in the system's video player (#55)
+  await page.keyboard.press('Control+,');
+  await page.getByRole('switch', { name: 'Play videos in your video player' }).click();
+  await page.keyboard.press('Escape');
+  const popup = page.waitForEvent('popup');
+  await clip.click();
+  await (await popup).close();
+  check(await page.locator('.lightbox').count() === 0, 'setting: a video opens in the video player, not the viewer');
+  await page.keyboard.press('Control+,');
+  await page.getByRole('switch', { name: 'Play videos in your video player' }).click();
+  await page.keyboard.press('Escape');
 
   // recording a voice message: mic when the box is empty, cancel and send
   await composer.fill('');
