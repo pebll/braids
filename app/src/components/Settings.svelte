@@ -6,7 +6,7 @@
   braids is distributed under the GNU AGPL v3 license, see LICENSE for details.
 -->
 <script lang="ts">
-  import { Bell, Bug, CircleHelp, ExternalLink, ChevronLeft, Info, Keyboard, Lightbulb, Monitor, Moon, Pencil, Plus, RotateCcw, Settings as SettingsIcon, ShieldAlert, ShieldCheck, Sun, Trash2, Users, X } from '@lucide/svelte';
+  import { Bell, Bug, CircleHelp, Code, ExternalLink, FileText, ListTodo, ScrollText, ChevronLeft, Info, Keyboard, Lightbulb, Monitor, Moon, Pencil, Plus, RotateCcw, Settings as SettingsIcon, ShieldAlert, ShieldCheck, Sun, Trash2, Users, X } from '@lucide/svelte';
   import * as api from '../lib/api';
   import { errorTopic, openHelp } from '../lib/help';
   import { ACCOUNT_COLORS, protocolMeta } from '../lib/protocols';
@@ -20,6 +20,11 @@
   import ProtocolBadge from './ProtocolBadge.svelte';
 
   const ISSUES = 'https://github.com/pebll/braids/issues';
+  const CHANGELOG = 'https://github.com/pebll/braids/blob/main/CHANGELOG.md';
+
+  function open(url: string) {
+    api.openUrl(url).catch((e) => store.toastError(e));
+  }
   const SECTIONS = [
     { id: 'general', label: 'General', icon: SettingsIcon },
     { id: 'notifications', label: 'Notifications', icon: Bell },
@@ -451,20 +456,22 @@
             </div>
             <label class="check"><input type="checkbox" checked={settings.checkUpdates} onchange={(e) => set('checkUpdates', e.currentTarget.checked)} />Check for updates automatically</label>
           {/if}
-          <div class="feedback">
-            <b>Feedback</b>
-            <span>Found a bug or have an idea? Tell us on GitHub (needs a GitHub account).</span>
-            <div class="buttons center">
-              <button class="btn" onclick={() => reportBug().catch((e) => store.toastError(e))}><Bug size={16} />Report a bug</button>
-              <button class="btn" onclick={() => api.openUrl(`${ISSUES}/new?template=feature_request.md`).catch((e) => store.toastError(e))}><Lightbulb size={16} />Suggest a feature</button>
-              <button class="btn" onclick={() => api.openUrl(ISSUES).catch((e) => store.toastError(e))}>Known issues</button>
-              <button class="btn" onclick={() => openHelp()}><CircleHelp size={16} />Help & FAQ</button>
+          <div class="links">
+            <div class="group">
+              <button onclick={() => openHelp()}><CircleHelp size={16} /><span>Help & FAQ</span><ExternalLink size={13} /></button>
+              <button onclick={() => open(CHANGELOG)}><ScrollText size={16} /><span>What’s new (changelog)</span><ExternalLink size={13} /></button>
             </div>
-          </div>
-          <p>Free software under the GNU Affero General Public License v3.</p>
-          <div class="buttons center">
-            <button class="btn" onclick={() => api.openUrl('https://github.com/pebll/braids').catch((e) => store.toastError(e))}>Source code</button>
-            <button class="btn" onclick={() => api.openLicenses().catch((e) => store.toastError(e))}>Third-party licenses</button>
+            <div class="group-title">Feedback <span>on GitHub, needs an account</span></div>
+            <div class="group">
+              <button onclick={() => reportBug().catch((e) => store.toastError(e))}><Bug size={16} /><span>Report a bug</span><ExternalLink size={13} /></button>
+              <button onclick={() => open(`${ISSUES}/new?template=feature_request.md`)}><Lightbulb size={16} /><span>Suggest a feature</span><ExternalLink size={13} /></button>
+              <button onclick={() => open(ISSUES)}><ListTodo size={16} /><span>Known issues</span><ExternalLink size={13} /></button>
+            </div>
+            <div class="group-title">License <span>free software under the GNU AGPL v3</span></div>
+            <div class="group">
+              <button onclick={() => open('https://github.com/pebll/braids')}><Code size={16} /><span>Source code</span><ExternalLink size={13} /></button>
+              <button onclick={() => api.openLicenses().catch((e) => store.toastError(e))}><FileText size={16} /><span>Third-party licenses</span></button>
+            </div>
           </div>
         </div>
       {/if}
@@ -521,17 +528,24 @@
   .colors button[aria-checked='true'] { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--text); }
   .hint { font-size: 12px; color: var(--text-muted); }
   .buttons { display: flex; gap: 8px; margin-top: 16px; }
-  .buttons.center { justify-content: center; }
   .acct-row { display: flex; align-items: center; gap: 12px; padding: 10px 4px; border: 0; border-bottom: 1px solid var(--border); background: none; text-align: left; color: var(--text-2); }
   .acct-row .row-text { flex: 1; }
   .acct-row:hover { background: var(--hover); }
   .about { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; padding-top: 24px; }
   .about h2 { margin: 8px 0 0; }
-  .about p { color: var(--text-2); max-width: 340px; }
-  .feedback { display: flex; flex-direction: column; align-items: center; gap: 4px; margin: 16px 0 4px; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--radius-lg); max-width: 460px; }
-  .feedback b { font-weight: 600; }
-  .feedback > span { font-size: 13px; color: var(--text-2); }
-  .feedback .btn { display: inline-flex; align-items: center; gap: 6px; }
+  .links { width: min(420px, 100%); margin-top: 20px; padding-bottom: 24px; text-align: left; }
+  .group { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
+  .group button {
+    display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 8px 14px; border: 0; background: none;
+    text-align: left; font-size: 14px; color: var(--text);
+  }
+  .group button + button { border-top: 1px solid var(--border); }
+  .group button:hover { background: var(--hover); }
+  .group button > :global(svg:first-child) { color: var(--text-2); flex-shrink: 0; }
+  .group button span { flex: 1; }
+  .group button > :global(svg:last-child:not(:first-child)) { color: var(--text-muted); }
+  .group-title { margin: 18px 0 6px 2px; font-size: 13px; font-weight: 600; color: var(--text-2); }
+  .group-title span { font-weight: 400; color: var(--text-muted); margin-left: 4px; }
   @media (max-width: 700px) {
     .settings { flex-direction: column; height: calc(100vh - 32px); }
     nav { width: auto; flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--border); }

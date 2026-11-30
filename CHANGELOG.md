@@ -29,6 +29,8 @@ release workflow publishes the section of a version as its release notes.
 
 ### Fixed
 - Pinching on the touchpad no longer zooms the whole window.
+- Settings → About: tidier layout, with links to the help page and the
+  changelog.
 
 ## [0.3.8] - 2026-11-30
 
