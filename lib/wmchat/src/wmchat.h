@@ -114,8 +114,10 @@ void WmNewGroupMembersNotify(int p_ConnId, char* p_ChatId, char* p_MembersJson);
 void WmNewPollMessageNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, char* p_SenderId, int p_FromMe, int p_TimeSent,
                             int p_IsRead, char* p_Poll);
 void WmNewPollNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, char* p_VoterId, char* p_OptionIdsJson, int p_Closed);
+void WmPollAddOptionNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, char* p_OptionJson);
 void WmNewAvatarNotify(int p_ConnId, char* p_Id, char* p_FilePath, int p_Full);
 void WmNewDescriptionNotify(int p_ConnId, char* p_Id, char* p_Description);
+void WmSetDescriptionNotify(int p_ConnId, char* p_ChatId, char* p_Description, int p_Success, char* p_Error);
 void WmJoinChatNotify(int p_ConnId, char* p_Link, int p_Success, char* p_ChatId, char* p_Error);
 void WmCreateGroupNotify(int p_ConnId, char* p_Name, int p_Success, char* p_ChatId, char* p_Error);
 void WmNewMessagesNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, char* p_SenderId, char* p_Text, int p_FromMe,

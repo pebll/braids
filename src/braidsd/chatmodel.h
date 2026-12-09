@@ -91,6 +91,7 @@ public:
   void CreateGroup(const std::string& p_AccountId, const std::string& p_Name, const std::vector<std::string>& p_UserIds);
   void EditMembers(const std::string& p_AccountId, const std::string& p_ChatId,
                    const std::vector<std::string>& p_UserIds, bool p_Remove);
+  void SetDescription(const std::string& p_AccountId, const std::string& p_ChatId, const std::string& p_Description);
   void PinChat(const std::string& p_AccountId, const std::string& p_ChatId, bool p_IsPinned);
   void ArchiveChat(const std::string& p_AccountId, const std::string& p_ChatId, bool p_IsArchived);
   void MuteChat(const std::string& p_AccountId, const std::string& p_ChatId, bool p_IsMuted);

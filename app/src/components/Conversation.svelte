@@ -185,7 +185,10 @@
   });
 
   function scrollToBottom() {
-    if (scroller) scroller.scrollTop = scroller.scrollHeight;
+    if (scroller) {
+      scroller.scrollTop = scroller.scrollHeight;
+      lastTop = scroller.scrollTop;
+    }
     atBottom = true;
   }
 
@@ -231,9 +234,18 @@
     }
   }
 
+  // the last scroll position: only scrolling up leaves the bottom. Content
+  // that grew below (images, previews) before the scroll event came does not:
+  // the view then follows it (ResizeObserver below) (#76)
+  let lastTop = 0;
+
   function onScroll() {
     if (!scroller) return;
-    atBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 60;
+    const top = scroller.scrollTop;
+    const nearBottom = scroller.scrollHeight - top - scroller.clientHeight < 60;
+    atBottom = nearBottom || (atBottom && top >= lastTop - 1);
+    lastTop = top;
+    if (atBottom && !nearBottom) scrollToBottom();
     // away from the bottom the window stays where it is (new messages do not
     // shift it)
     if (!atBottom && !startId && items.length) startId = items[startIdx].id;

@@ -535,6 +535,12 @@ void Core::Dispatch(const std::string& p_Method, const json& p_Params, const Rep
   {
     m_ChatModel->GetMembers(ParamStr(params, "accountId"), ParamStr(params, "chatId"), p_Reply);
   }
+  else if (p_Method == "chats.setDescription")
+  {
+    m_ChatModel->SetDescription(ParamStr(params, "accountId"), ParamStr(params, "chatId"),
+                                ParamStrOpt(params, "description"));
+    p_Reply.Ok(json::object());
+  }
   else if (p_Method == "members.add")
   {
     if (!params.contains("userIds") || !params["userIds"].is_array())

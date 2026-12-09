@@ -21,6 +21,7 @@ export interface Capabilities {
   joinChat: boolean;
   createGroup: boolean;
   editMembers: boolean; // members.add / members.remove (Matrix)
+  setDescription: boolean; // chats.setDescription (groups)
   muteChat: boolean;
   polls: boolean;
   pollsInGroupsOnly: boolean; // Telegram

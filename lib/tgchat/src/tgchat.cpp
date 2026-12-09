@@ -420,7 +420,7 @@ bool TgChat::Impl::HasFeature(ProtocolFeature p_ProtocolFeature) const
     FeaturePinMessage |
     FeatureAvatars |
     FeatureDescriptions |
-    FeatureJoinChat | FeatureCreateGroup | FeaturePolls;
+    FeatureJoinChat | FeatureCreateGroup | FeaturePolls | FeatureSetDescription;
   return (p_ProtocolFeature & customFeatures);
 }
 
@@ -1885,6 +1885,34 @@ void TgChat::Impl::PerformRequest(std::shared_ptr<RequestMessage> p_RequestMessa
       {
         std::shared_ptr<JoinChatRequest> joinChatRequest = std::static_pointer_cast<JoinChatRequest>(p_RequestMessage);
         JoinChat(joinChatRequest->link);
+      }
+      break;
+
+    case SetDescriptionRequestType:
+      {
+        std::shared_ptr<SetDescriptionRequest> setDescriptionRequest =
+          std::static_pointer_cast<SetDescriptionRequest>(p_RequestMessage);
+        const std::string chatIdStr = setDescriptionRequest->chatId;
+        const std::string description = setDescriptionRequest->description;
+        int64_t chatId = StrUtil::NumFromHex<int64_t>(chatIdStr);
+        auto setDescription = td::td_api::make_object<td::td_api::setChatDescription>(chatId, description);
+        SendQuery(std::move(setDescription), [this, chatIdStr, description](Object object)
+        {
+          std::shared_ptr<SetDescriptionNotify> notify = std::make_shared<SetDescriptionNotify>(m_ProfileId);
+          notify->chatId = chatIdStr;
+          notify->description = description;
+          notify->success = (object->get_id() == td::td_api::ok::ID);
+          if (!notify->success)
+          {
+            std::string message = (object->get_id() == td::td_api::error::ID)
+              ? td::move_tl_object_as<td::td_api::error>(object)->message_ : "";
+            notify->error = ((message.find("ADMIN") != std::string::npos) || (message.find("rights") != std::string::npos))
+              ? "Only group admins can change the description."
+              : ("Could not change the description" + (message.empty() ? "." : (": " + message)));
+          }
+
+          CallMessageHandler(notify);
+        });
       }
       break;
 

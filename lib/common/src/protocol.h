@@ -42,6 +42,7 @@ enum ProtocolFeature
   FeaturePolls = (1 << 16), // braids extension: sends polls (ChatMessage.poll), handles VotePollRequest
   FeatureEditMembers = (1 << 17), // braids extension: handles EditMembersRequest, fills NewGroupMembersNotify.canAdd/canRemove
   FeatureReplyPrivately = (1 << 18), // braids extension: sends ChatMessage.quotedChatId (a reply quoting another chat's message)
+  FeatureSetDescription = (1 << 19), // braids extension: handles SetDescriptionRequest
 };
 
 // Interactive authentication (account setup and re-login), braids extension.
@@ -187,6 +188,7 @@ enum MessageType
   ReconnectRequestType, // braids extension
   VotePollRequestType, // braids extension
   EditMembersRequestType, // braids extension
+  SetDescriptionRequestType, // braids extension
   // Service messages
   ServiceMessageType,
   NewContactsNotifyType,
@@ -221,6 +223,7 @@ enum MessageType
   CreateGroupNotifyType, // braids extension
   NewPollNotifyType, // braids extension
   EditMembersNotifyType, // braids extension
+  SetDescriptionNotifyType, // braids extension
 };
 
 struct ContactInfo
@@ -648,6 +651,16 @@ public:
   bool remove = false;
 };
 
+// Change a group's description (Matrix: the room topic), braids extension.
+// Answered with SetDescriptionNotify.
+class SetDescriptionRequest : public RequestMessage
+{
+public:
+  virtual MessageType GetMessageType() const { return SetDescriptionRequestType; }
+  std::string chatId;
+  std::string description; // empty: none
+};
+
 // Service messages
 class ServiceMessage
 {
@@ -903,6 +916,7 @@ public:
   std::string voterId;
   std::vector<std::string> optionIds;
   bool closed = false;
+  std::string addOption; // JSON {"id", "text"}: an option added to the poll
 };
 
 // braids extension: the answer to EditMembersRequest
@@ -915,6 +929,20 @@ public:
   std::string chatId;
   std::vector<std::string> userIds;
   bool remove = false;
+  bool success = false;
+  std::string error; // why not, for the user
+};
+
+// The answer to SetDescriptionRequest, braids extension. On success braidsd
+// takes description as the group's new description.
+class SetDescriptionNotify : public ServiceMessage
+{
+public:
+  explicit SetDescriptionNotify(const std::string& p_ProfileId)
+    : ServiceMessage(p_ProfileId) { }
+  virtual MessageType GetMessageType() const { return SetDescriptionNotifyType; }
+  std::string chatId;
+  std::string description;
   bool success = false;
   std::string error; // why not, for the user
 };

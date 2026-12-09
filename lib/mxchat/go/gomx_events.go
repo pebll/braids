@@ -98,9 +98,10 @@ var htmlParser = &format.HTMLParser{
 
 		return format.DefaultPillConverter(displayname, mxid, eventID, ctx)
 	},
-	BoldConverter:          func(s string, _ format.Context) string { return "**" + s + "**" },
+	// braids' text format (doc/API.md): *bold*, _italic_, ~strike~
+	BoldConverter:          func(s string, _ format.Context) string { return "*" + s + "*" },
 	ItalicConverter:        func(s string, _ format.Context) string { return "_" + s + "_" },
-	StrikethroughConverter: func(s string, _ format.Context) string { return "~~" + s + "~~" },
+	StrikethroughConverter: func(s string, _ format.Context) string { return "~" + s + "~" },
 	MonospaceConverter:     func(s string, _ format.Context) string { return "`" + s + "`" },
 	LinkConverter: func(text, href string, _ format.Context) string {
 		if text == href || text == "" {

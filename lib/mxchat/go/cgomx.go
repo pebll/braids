@@ -26,6 +26,7 @@ package main
 // extern void MxJoinChatNotify(int p_ConnId, char* p_Link, int p_Success, char* p_ChatId, char* p_Error);
 // extern void MxCreateGroupNotify(int p_ConnId, char* p_Name, int p_Success, char* p_ChatId, char* p_Error);
 // extern void MxEditMembersNotify(int p_ConnId, char* p_ChatId, char* p_UserIds, int p_Remove, int p_Success, char* p_Error);
+// extern void MxSetDescriptionNotify(int p_ConnId, char* p_ChatId, char* p_Description, int p_Success, char* p_Error);
 // extern void MxDeleteChatNotify(int p_ConnId, char* p_ChatId);
 // extern void MxDeleteMessageNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, int p_IsOutgoing);
 // extern void MxUpdateMuteNotify(int p_ConnId, char* p_ChatId, int p_IsMuted);
@@ -240,6 +241,11 @@ func CMxCreateGroup(connId int, name *C.char, userIds *C.char) int {
 	return MxCreateGroup(connId, C.GoString(name), C.GoString(userIds))
 }
 
+//export CMxSetDescription
+func CMxSetDescription(connId int, chatId *C.char, description *C.char) int {
+	return MxSetDescription(connId, C.GoString(chatId), C.GoString(description))
+}
+
 //export CMxEditMembers
 func CMxEditMembers(connId int, chatId *C.char, userIds *C.char, remove int) int {
 	return MxEditMembers(connId, C.GoString(chatId), C.GoString(userIds), remove != 0)
@@ -326,6 +332,10 @@ func CMxCreateGroupNotify(connId int, name string, success bool, chatId string, 
 // userIds: one per line
 func CMxEditMembersNotify(connId int, chatId string, userIds string, remove bool, success bool, errText string) {
 	C.MxEditMembersNotify(C.int(connId), C.CString(chatId), C.CString(userIds), C.int(BoolToInt(remove)), C.int(BoolToInt(success)), C.CString(errText))
+}
+
+func CMxSetDescriptionNotify(connId int, chatId string, description string, success bool, errText string) {
+	C.MxSetDescriptionNotify(C.int(connId), C.CString(chatId), C.CString(description), C.int(BoolToInt(success)), C.CString(errText))
 }
 
 func CMxNewDescriptionNotify(connId int, id string, description string) {

@@ -188,6 +188,15 @@ def main():
         d.wait_event("message.updated", lambda p: p["id"] == lunch["id"] and p["poll"]["own"] == []
                      and p["poll"]["total"] == 2)
         check(True, "own vote retracted")
+        d.call("messages.send", {"accountId": account_id, "chatId": group["id"], "text": "/addoption Tacos"})
+        added = d.wait_event("message.updated", lambda p: p["id"] == lunch["id"] and len(p["poll"]["options"]) == 4)
+        check(added["poll"]["options"][3]["text"] == "Tacos" and added["poll"]["total"] == 2,
+              "an option added later shows, votes kept")
+        d.call("messages.send", {"accountId": account_id, "chatId": group["id"], "text": "/addoption Tacos"})
+        d.call("messages.send", {"accountId": account_id, "chatId": group["id"], "text": "/vote add_Tacos"})
+        tacos = d.wait_event("message.updated", lambda p: p["id"] == lunch["id"]
+                             and p["poll"]["options"][-1]["votes"] == 1)
+        check(len(tacos["poll"]["options"]) == 4, "an option added twice shows once and takes votes")
         d.call("messages.send", {"accountId": account_id, "chatId": group["id"], "text": "/endpoll"})
         d.wait_event("message.updated", lambda p: p["id"] == lunch["id"] and p["poll"]["closed"])
         expect_error(lambda: d.call("messages.vote", {"accountId": account_id, "chatId": group["id"],
@@ -281,6 +290,16 @@ def main():
         d.call("messages.markRead", {"accountId": account_id, "chatId": group["id"], "msgId": last["id"]})
         d.wait_event("chat.updated", lambda p: p["id"] == group["id"] and not p["isUnread"])
         check(True, "reading clears the unread mark")
+
+        # pinned on another device: an old message, not loaded, still reaches
+        # the app (its pinned bar) when it is unpinned (#74)
+        d.call("messages.send", {"accountId": account_id, "chatId": "Kevin_0", "text": f"/pinoldest {party['id']}"})
+        pinned = d.wait_event("message.updated", lambda p: p["chatId"] == party["id"] and p["isPinned"])
+        listed = d.call("media.list", {"kind": "pinned", "accountId": account_id, "chatId": party["id"]})["items"]
+        check([m["id"] for m in listed] == [pinned["id"]], "pinned elsewhere: listed")
+        d.call("messages.send", {"accountId": account_id, "chatId": "Kevin_0", "text": f"/unpinoldest {party['id']}"})
+        d.wait_event("message.updated", lambda p: p["id"] == pinned["id"] and not p["isPinned"])
+        check(True, "unpinned elsewhere: the app is told")
 
         # shared media: per chat and across all chats
         img = os.path.join(confdir, "pic.png")
@@ -384,6 +403,22 @@ def main():
         check(not edited["success"] and "Michael_0" in edited["error"], "remove not allowed: error")
         expect_error(lambda: d.call("members.add", {"accountId": account_id, "chatId": office, "userIds": []}),
                      -32602, "add without users rejected")
+
+        # group description: changed by self (#72)
+        check(account["capabilities"]["setDescription"], "setDescription capability")
+        d.call("chats.setDescription", {"accountId": account_id, "chatId": office, "description": " New motto \n"})
+        done = d.wait_event("description.set", lambda p: p["chatId"] == office)
+        check(done["success"] and done["error"] == "", "description.set after change")
+        check(d.call("descriptions.get", {"accountId": account_id, "ids": [office]})["descriptions"][office]
+              == "New motto", "new description known, trimmed")
+        d.call("chats.setDescription", {"accountId": account_id, "chatId": office, "description": "fail"})
+        refused = d.wait_event("description.set", lambda p: p["chatId"] == office and not p["success"])
+        check(refused["error"], "description refused: error")
+        check(d.call("descriptions.get", {"accountId": account_id, "ids": [office]})["descriptions"][office]
+              == "New motto", "refused description not taken")
+        expect_error(lambda: d.call("chats.setDescription", {"accountId": account_id, "chatId": "Kevin_0",
+                                                             "description": "x"}),
+                     -32602, "description of a one-to-one chat rejected")
 
         # profile pictures: small ones for the avatars, the full-size one for the viewer
         small = d.call("avatars.get", {"accountId": account_id, "ids": ["Pam_0"]})["avatars"].get("Pam_0")

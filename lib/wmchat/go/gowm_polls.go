@@ -122,6 +122,29 @@ func (handler *WmEventHandler) HandlePollUpdateMessage(messageInfo types.Message
 	CWmNewPollNotify(connId, chatId, pollId, voterId, string(data), 0)
 }
 
+// HandlePollAddOptionMessage: an option added to a poll (WhatsApp lets the
+// creator, and in some polls anyone, add options later).
+func (handler *WmEventHandler) HandlePollAddOptionMessage(messageInfo types.MessageInfo, msg *waE2E.Message) {
+	connId := handler.connId
+	client := GetClient(connId)
+	if client == nil {
+		return
+	}
+
+	addOption := msg.GetPollAddOptionMessage()
+	name := addOption.GetAddOption().GetOptionName()
+	pollId := addOption.GetPollCreationMessageKey().GetID()
+	if (name == "") || (pollId == "") {
+		LOG_WARNING(fmt.Sprintf("poll add option without option or poll %s", messageInfo.ID))
+		return
+	}
+
+	LOG_TRACE(fmt.Sprintf("poll %s option added", pollId))
+	data, _ := json.Marshal(pollOptionJSON{ID: pollOptionId(name), Text: name})
+	chatId := GetChatId(client, &messageInfo.Chat, &messageInfo.Sender)
+	CWmPollAddOptionNotify(connId, chatId, pollId, string(data))
+}
+
 // WmSendPoll sends a poll: {"question", "options": [{"text"}], "multiple"}.
 func WmSendPoll(connId int, chatId string, pollJson string) int {
 	client := GetClient(connId)

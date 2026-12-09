@@ -101,6 +101,7 @@ class Store {
   members = $state<Record<string, Contact[]>>({});
   membersCanAdd = $state<Record<string, boolean>>({}); // chat key -> self may add members
   private pendingMemberEdits = new Map<string, (r: { success: boolean; error: string }) => void>();
+  private pendingDescriptions = new Map<string, (r: { success: boolean; error: string }) => void>();
   typing = $state<Record<string, Record<string, string>>>({}); // key -> userId -> name
   presence = $state<Record<string, { isOnline: boolean; timeSeen: number }>>({}); // accountId\u0001userId
   avatars = $state<Record<string, string>>({}); // accountId\u0001user or chat id -> image path ('' none)
@@ -646,6 +647,9 @@ class Store {
       case 'members.updated':
         this.setMembers(p);
         break;
+      case 'description.set':
+        this.pendingDescriptions.get(chatKey(p.accountId, p.chatId))?.(p);
+        break;
       case 'members.edited':
         this.pendingMemberEdits.get(`${p.accountId}\u0002${p.chatId}\u0002${p.remove ? '-' : '+'}`)?.(p);
         break;
@@ -927,6 +931,23 @@ class Store {
       if (!r.success) throw new Error(r.error || (remove ? 'Could not remove the member.' : 'Could not add the members.'));
     } finally {
       this.pendingMemberEdits.delete(id);
+    }
+  }
+
+  // Changes a group's description; throws with the messenger's reason when
+  // that fails. The new text follows as description.updated.
+  async setDescription(accountId: string, chatId: string, description: string): Promise<void> {
+    const key = chatKey(accountId, chatId);
+    const result = new Promise<{ success: boolean; error: string }>((resolve) => {
+      this.pendingDescriptions.set(key, resolve);
+      setTimeout(() => resolve({ success: false, error: 'No answer from the messenger.' }), 60000);
+    });
+    try {
+      await api.call('chats.setDescription', { accountId, chatId, description });
+      const r = await result;
+      if (!r.success) throw new Error(r.error || 'Could not change the description.');
+    } finally {
+      this.pendingDescriptions.delete(key);
     }
   }
 
