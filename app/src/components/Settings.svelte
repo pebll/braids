@@ -13,6 +13,7 @@
   import {
     ACTIONS, GROUPS, addBinding, bindings, comboKeys, comboLabel, comboOf, isDefault, isMac, isUsableCombo, removeBinding, resetBindings, type Action,
   } from '../lib/keybinds.svelte';
+  import { EMPHASIS_PRESETS, validEmphasis, type EmphasisPreset } from '../lib/format';
   import { settings, type TextSize, type Theme } from '../lib/settings.svelte';
   import { store } from '../lib/store.svelte';
   import { ui } from '../lib/ui.svelte';
@@ -136,6 +137,11 @@
     const u = await store.checkUpdates(true);
     updateStatus = u ? '' : 'braids is up to date.';
   }
+
+  const emphasisExample = $derived.by(() => {
+    const e = validEmphasis(settings.emphasis) ? settings.emphasis : EMPHASIS_PRESETS.markdown;
+    return `${e.bold}bold${e.bold} and ${e.italic}italic${e.italic}`;
+  });
 
   function set<K extends keyof typeof settings>(key: K, value: (typeof settings)[K]) {
     (settings as any)[key] = value;
@@ -284,6 +290,25 @@
           <div class="row-text"><b>Preview chats on hover</b><span>Rest the pointer on a chat to read its new messages without opening it (they stay unread).</span></div>
           <button class="toggle" role="switch" aria-checked={settings.chatPreview} aria-label="Preview chats on hover" onclick={() => set('chatPreview', !settings.chatPreview)}></button>
         </div>
+        <div class="row">
+          <div class="row-text"><b>Bold and italic</b><span>How you mark them when typing: {emphasisExample}. braids converts them for each messenger.</span></div>
+          <select class="emphasis-select" aria-label="Bold and italic markers" value={settings.emphasisPreset}
+            onchange={(e) => set('emphasisPreset', (e.target as HTMLSelectElement).value as EmphasisPreset)}>
+            {#each Object.entries(EMPHASIS_PRESETS) as [id, p]}<option value={id}>{p.label}: {p.bold}bold{p.bold} {p.italic}italic{p.italic}</option>{/each}
+            <option value="custom">Custom</option>
+          </select>
+        </div>
+        {#if settings.emphasisPreset === 'custom'}
+          <div class="row compact">
+            <div class="row-text"><span>{validEmphasis(settings.customEmphasis) ? 'Up to 3 symbols each, not letters or digits.' : 'Use 1 to 3 symbols each (no letters, digits or spaces), different for bold and italic. Until then, Markdown is used.'}</span></div>
+            <div class="emphasis-custom">
+              <label>Bold <input aria-label="Bold marker" maxlength="3" value={settings.customEmphasis.bold}
+                oninput={(e) => set('customEmphasis', { ...settings.customEmphasis, bold: (e.target as HTMLInputElement).value.trim() })} /></label>
+              <label>Italic <input aria-label="Italic marker" maxlength="3" value={settings.customEmphasis.italic}
+                oninput={(e) => set('customEmphasis', { ...settings.customEmphasis, italic: (e.target as HTMLInputElement).value.trim() })} /></label>
+            </div>
+          </div>
+        {/if}
         <div class="row">
           <div class="row-text"><b>Enter sends the message</b><span>Off: Ctrl+Enter sends, Enter adds a line.</span></div>
           <button class="toggle" role="switch" aria-checked={settings.enterSends} aria-label="Enter sends" onclick={() => set('enterSends', !settings.enterSends)}></button>
@@ -505,6 +530,13 @@
     height: 30px; border: 1px solid var(--border-strong); border-radius: var(--radius-md);
     background: var(--surface-2); padding: 0 8px; color: var(--text); font-size: 13px;
   }
+  .emphasis-select, .emphasis-custom input {
+    height: 30px; border: 1px solid var(--border-strong); border-radius: var(--radius-md);
+    background: var(--surface-2); padding: 0 8px; color: var(--text); font-size: 13px; flex-shrink: 0;
+  }
+  .emphasis-custom { display: flex; gap: 12px; flex-shrink: 0; }
+  .emphasis-custom label { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-2); }
+  .emphasis-custom input { width: 56px; font-family: var(--mono); text-align: center; }
   .custom-size { display: flex; align-items: center; gap: 4px; color: var(--text-2); }
   .custom-size input { width: 64px; }
   .section { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); margin-top: 16px; }

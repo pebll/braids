@@ -218,7 +218,7 @@ try {
   await page.locator('.info .member', { hasText: 'Kevin' }).waitFor({ state: 'detached' });
   check(await page.locator('.info .member').count() === 6, 'Remove from group: Kevin gone after confirming');
   await page.keyboard.press('Control+i');
-  await composer.fill('Hello *team* `code`');
+  await composer.fill('Hello **team** `code`');
   await composer.press('Enter');
   const own = page.locator('.msg.own').last();
   await own.locator('strong', { hasText: 'team' }).waitFor();
@@ -764,6 +764,18 @@ try {
   await page.waitForTimeout(300);
   check(await page.locator('.messages').evaluate((el) => el.scrollHeight > el.clientHeight && el.scrollHeight - el.scrollTop - el.clientHeight < 60),
     'reopened chat scrolled to the latest message');
+  // content growing below before the scroll event comes (pictures, link
+  // previews loading while the chat opens) keeps the view at the bottom (#76)
+  check(await page.locator('.messages').evaluate(async (el) => {
+    const grow = document.createElement('div');
+    grow.style.height = '400px';
+    el.querySelector('.inner').appendChild(grow);
+    el.dispatchEvent(new Event('scroll'));
+    await new Promise((r) => setTimeout(r, 300));
+    const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 5;
+    grow.remove();
+    return atBottom;
+  }), 'content growing during the scroll stays at the latest message');
   // a chat opened for the first time (history loaded on opening)
   await page.getByRole('option', { name: /Kelly/ }).click();
   await page.locator('[data-msg-id]').first().waitFor();
@@ -1354,6 +1366,66 @@ try {
   check(await lunch.locator('.option', { hasText: 'Salad' }).locator('.bar').evaluate((e) => e.style.width) === '0%',
     'an option without votes has no bar');
   await shot('poll');
+
+  // an option added to a poll later (WhatsApp, #70, #73)
+  await composer.fill('/addoption Tacos');
+  await composer.press('Enter');
+  await lunch.locator('.option', { hasText: 'Tacos' }).waitFor();
+  check(await lunch.locator('.option').count() === 4 && (await lunch.locator('.summary').textContent()).includes('2 votes'),
+    'poll: an option added later shows, the votes stay');
+
+  // bold and italic: Markdown by default, converted to the messages' format (#75)
+  await composer.fill('**loud** and *soft* and `*code*`');
+  await composer.press('Enter');
+  const styled = page.locator('.msg.own', { hasText: 'loud and soft' }).last();
+  await styled.waitFor();
+  check(await styled.locator('strong').textContent() === 'loud' && await styled.locator('em').textContent() === 'soft' &&
+    await styled.locator('code').textContent() === '*code*', 'bold and italic as typed in Markdown');
+  await shot('bold-italic');
+  // editing shows the markers as typed
+  await composer.press('ArrowUp');
+  check(await composer.inputValue() === '**loud** and *soft* and `*code*`', 'editing: bold and italic as typed');
+  await composer.press('Escape');
+  await composer.fill('');
+  // another style in Settings: WhatsApp's
+  await page.keyboard.press('Control+,');
+  await page.getByRole('button', { name: 'General' }).click();
+  const emphasis = page.getByRole('combobox', { name: 'Bold and italic markers' });
+  await emphasis.selectOption('whatsapp');
+  check((await page.locator('.row', { has: emphasis }).textContent()).includes('*bold* and _italic_'), 'settings: the chosen markers explained');
+  await shot('settings-emphasis');
+  await emphasis.selectOption('custom');
+  await page.getByRole('textbox', { name: 'Bold marker' }).fill('!!');
+  await page.getByRole('textbox', { name: 'Italic marker' }).fill('+');
+  await page.keyboard.press('Escape');
+  await composer.fill('!!big!! +small+');
+  await composer.press('Enter');
+  const custom = page.locator('.msg.own', { hasText: 'big small' }).last();
+  await custom.waitFor();
+  check(await custom.locator('strong').textContent() === 'big' && await custom.locator('em').textContent() === 'small', 'custom bold and italic markers');
+  await page.keyboard.press('Control+,');
+  await page.getByRole('button', { name: 'General' }).click();
+  await page.getByRole('combobox', { name: 'Bold and italic markers' }).selectOption('markdown');
+  await page.keyboard.press('Escape');
+
+  // the group's description, changed in the info panel (#72)
+  if (!(await page.locator('aside.info').count())) await page.keyboard.press('Control+i');
+  await page.locator('aside.info').waitFor();
+  await page.getByRole('button', { name: 'Add a description' }).click();
+  await page.getByLabel('Group description').fill('Two weeks along the coast. Bring sunscreen.');
+  await shot('description-edit');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.locator('.info .description p', { hasText: 'Bring sunscreen' }).waitFor();
+  check(true, 'group description added');
+  await page.getByRole('button', { name: 'Edit description' }).click();
+  await page.getByLabel('Group description').fill('this will fail');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.getByText('Only admins can change the description.').waitFor();
+  check(await page.getByLabel('Group description').count() === 1, 'description refused: the reason shown, still editing');
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  check((await page.locator('.info .description p').textContent()).includes('Bring sunscreen'), 'cancel keeps the description');
+  await shot('description');
+  await page.getByRole('button', { name: 'Close info' }).click();
 
   // Matrix messages without their keys (#61), explained
   await composer.fill('/locked');

@@ -7,6 +7,8 @@
 // GUI settings, persisted per machine in localStorage (the daemon does not
 // know about them).
 
+import { EMPHASIS_PRESETS, type Emphasis, type EmphasisPreset } from './format';
+
 export type Theme = 'system' | 'light' | 'dark';
 export type TextSize = number;
 
@@ -30,6 +32,9 @@ class Settings {
   closeToTray = $state(true);
   sidebarCollapsed = $state(false);
   enterSends = $state(true);
+  // bold and italic as typed in the message field (format.ts EMPHASIS_PRESETS)
+  emphasisPreset = $state<EmphasisPreset>('markdown');
+  customEmphasis = $state<Emphasis>({ bold: '**', italic: '*' });
   linkPreviews = $state(true); // fetch the title and image of linked pages
   videosExternal = $state(false); // play videos in the system's video player, not in braids (#55)
   checkUpdates = $state(true); // ask GitHub for a newer release once a day
@@ -46,10 +51,15 @@ class Settings {
   noticesSeen = $state<string[]>([]); // protocols whose one-time notice was confirmed (protocols.ts)
   keybinds = $state<Partial<Record<string, string[]>>>({}); // action -> combos, only changed ones (keybinds.svelte.ts)
 
+  // the markers in use: a preset's or the custom ones
+  get emphasis(): Emphasis {
+    return this.emphasisPreset === 'custom' ? this.customEmphasis : (EMPHASIS_PRESETS[this.emphasisPreset] ?? EMPHASIS_PRESETS.markdown);
+  }
+
   constructor() {
     try {
       const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}');
-      for (const k of ['theme', 'textSize', 'notifications', 'notificationPreview', 'closeToTray', 'sidebarCollapsed', 'enterSends', 'linkPreviews', 'videosExternal', 'checkUpdates', 'chatListWidth', 'favorites', 'sidebarCounts', 'chatPreview', 'accounts', 'categories', 'noticesSeen', 'keybinds'] as const) {
+      for (const k of ['theme', 'textSize', 'notifications', 'notificationPreview', 'closeToTray', 'sidebarCollapsed', 'enterSends', 'emphasisPreset', 'customEmphasis', 'linkPreviews', 'videosExternal', 'checkUpdates', 'chatListWidth', 'favorites', 'sidebarCounts', 'chatPreview', 'accounts', 'categories', 'noticesSeen', 'keybinds'] as const) {
         if (saved[k] !== undefined && (k !== 'textSize' || Number.isFinite(saved[k]) && saved[k] >= 50 && saved[k] <= 200)) (this as any)[k] = saved[k];
       }
     } catch {
@@ -67,6 +77,8 @@ class Settings {
         closeToTray: this.closeToTray,
         sidebarCollapsed: this.sidebarCollapsed,
         enterSends: this.enterSends,
+        emphasisPreset: this.emphasisPreset,
+        customEmphasis: this.customEmphasis,
         linkPreviews: this.linkPreviews,
         videosExternal: this.videosExternal,
         checkUpdates: this.checkUpdates,

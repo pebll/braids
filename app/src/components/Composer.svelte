@@ -144,7 +144,7 @@
   $effect(() => {
     const m = ui.edit;
     if (m) {
-      text = internalToMarkdown(m.text);
+      text = internalToMarkdown(m.text, settings.emphasis);
       tick().then(() => {
         resize();
         textarea?.focus();
@@ -270,7 +270,7 @@
 
   async function submit() {
     // **bold** and *italic* as typed, in the messages' format (#75)
-    const body = markdownToInternal(text.trim());
+    const body = markdownToInternal(text.trim(), settings.emphasis);
     if (sending || (!body && !attachments.length)) return;
     sending = true;
     try {
