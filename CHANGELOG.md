@@ -4,7 +4,7 @@ Changelog
 What changed in each braids release. The newest version is at the top. The
 release workflow publishes the section of a version as its release notes.
 
-## [Unreleased]
+## [0.4.0] - 2026-12-09
 
 ### New
 - Matrix: verify braids with another signed-in device by comparing emojis,
