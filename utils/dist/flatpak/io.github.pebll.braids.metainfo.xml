@@ -83,6 +83,33 @@
     <binary>braids</binary>
   </provides>
   <releases>
+    <release version="0.4.1" date="2026-12-09">
+      <url>https://github.com/pebll/braids/releases/tag/v0.4.1</url>
+      <description>
+        <ul>
+          <li>Bold and italic: type bold and italic in the message field; braids sends them in each messenger's own format and shows received bold and italic text formatted, Matrix included.</li>
+          <li>Change a group's description from the group info (WhatsApp, Telegram, Matrix; where you are allowed to).</li>
+          <li>WhatsApp: an option added to a poll later now shows up in braids, with its votes.</li>
+          <li>A message unpinned on another device (WhatsApp and others) no longer stays in the pinned bar while the chat is open.</li>
+          <li>Opening a chat sometimes stopped above the newest message when pictures or link previews loaded at the same time.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.4.0" date="2026-12-09">
+      <url>https://github.com/pebll/braids/releases/tag/v0.4.0</url>
+      <description>
+        <ul>
+          <li>Matrix: verify braids with another signed-in device by comparing emojis, started in Settings → Accounts or on the other device (Element).</li>
+          <li>Matrix: Settings → Accounts shows whether this device is verified, with "Enter recovery key"; after "Don’t ask again" a switch turns the recovery key question back on.</li>
+          <li>Help &amp; FAQ page on the website, linked from Settings; login and connection errors link to the matching entry.</li>
+          <li>First start: choose all the messengers you use, braids then logs in to each in turn (each can be skipped) and goes to the inbox.</li>
+          <li>Adding a WhatsApp account first explains, once, that braids is an unofficial client and that WhatsApp may restrict accounts using one.</li>
+          <li>Matrix: the recovery key prompt has a "Don’t ask again" button, instead of typing never.</li>
+          <li>Matrix: messages whose keys exist nowhere (sent before braids was signed in, not in the key backup, no other device has them) say so plainly instead of waiting forever.</li>
+          <li>Pinching on the touchpad no longer zooms the whole window.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.3.8" date="2026-11-30">
       <url>https://github.com/pebll/braids/releases/tag/v0.3.8</url>
       <description>
