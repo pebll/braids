@@ -459,6 +459,28 @@ fn navigation_guard<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
         .build()
 }
 
+/// WebKitGTK zooms the whole page on a touchpad pinch, with no way back but
+/// pinching out again: braids has no use for it, so the window drops pinch
+/// events before WebKit's own handler sees them.
+#[cfg(target_os = "linux")]
+fn disable_pinch_zoom(app: &AppHandle) {
+    use gtk::glib::Propagation;
+    use gtk::prelude::*;
+    let Some(window) = app.get_webview_window("main") else { return };
+    let _ = window.with_webview(|webview| {
+        webview.inner().connect_event(|_, event| {
+            if event.event_type() == gtk::gdk::EventType::TouchpadPinch {
+                Propagation::Stop
+            } else {
+                Propagation::Proceed
+            }
+        });
+    });
+}
+
+#[cfg(not(target_os = "linux"))]
+fn disable_pinch_zoom(_app: &AppHandle) {}
+
 pub fn run() {
     let mut builder = tauri::Builder::default();
     // one braids per profile: starting it again shows the running window
@@ -495,6 +517,7 @@ pub fn run() {
             };
             // the window starts hidden (tauri.conf.json): shown unless started
             // at login into the tray
+            disable_pinch_zoom(&handle);
             let minimized = std::env::args().any(|a| a == "--minimized");
             if !(minimized && has_tray) {
                 show_window(&handle);

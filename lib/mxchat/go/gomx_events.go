@@ -32,6 +32,11 @@ const (
 
 const utdText = "🔒 waiting for keys"
 
+// braids: the keys of the message exist nowhere this device can get them
+// (key backup checked or none, other devices asked); the message still
+// unlocks if they arrive after all (#61)
+const utdFinalText = "🔒 can't be unlocked"
+
 type OutMsg struct {
 	ChatID     string
 	MsgID      string
@@ -98,9 +103,10 @@ var htmlParser = &format.HTMLParser{
 
 		return format.DefaultPillConverter(displayname, mxid, eventID, ctx)
 	},
-	BoldConverter:          func(s string, _ format.Context) string { return "**" + s + "**" },
+	// braids' text format (doc/API.md): *bold*, _italic_, ~strike~
+	BoldConverter:          func(s string, _ format.Context) string { return "*" + s + "*" },
 	ItalicConverter:        func(s string, _ format.Context) string { return "_" + s + "_" },
-	StrikethroughConverter: func(s string, _ format.Context) string { return "~~" + s + "~~" },
+	StrikethroughConverter: func(s string, _ format.Context) string { return "~" + s + "~" },
 	MonospaceConverter:     func(s string, _ format.Context) string { return "`" + s + "`" },
 	LinkConverter: func(text, href string, _ format.Context) string {
 		if text == href || text == "" {

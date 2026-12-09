@@ -14,7 +14,7 @@
   import * as api from '../lib/api';
   import { mediaSrc } from '../lib/media';
   import { editLastOwnMessage } from '../lib/actions';
-  import { senderColor } from '../lib/format';
+  import { internalToMarkdown, markdownToInternal, senderColor } from '../lib/format';
   import { settings } from '../lib/settings.svelte';
   import { splitKey, store } from '../lib/store.svelte';
   import { ui } from '../lib/ui.svelte';
@@ -144,7 +144,7 @@
   $effect(() => {
     const m = ui.edit;
     if (m) {
-      text = m.text;
+      text = internalToMarkdown(m.text, settings.emphasis);
       tick().then(() => {
         resize();
         textarea?.focus();
@@ -269,7 +269,8 @@
   }
 
   async function submit() {
-    const body = text.trim();
+    // **bold** and *italic* as typed, in the messages' format (#75)
+    const body = markdownToInternal(text.trim(), settings.emphasis);
     if (sending || (!body && !attachments.length)) return;
     sending = true;
     try {

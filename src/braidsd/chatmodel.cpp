@@ -909,6 +909,18 @@ void ChatModel::OnServiceMessage(std::shared_ptr<ServiceMessage> p_ServiceMessag
           mit->second.isPinned = newMessageIsPinnedNotify->isPinned;
           Emit("message.updated", MessageToJson(accountId, chatId, mit->second));
         }
+        else
+        {
+          // an older message (pins often are): from the cache, so the app's
+          // pinned bar learns of the change too (#74)
+          std::vector<ChatMessage> cached;
+          if (MessageCache::GetOneMessage(accountId, chatId, newMessageIsPinnedNotify->msgId, cached) &&
+              !cached.empty())
+          {
+            cached.front().isPinned = newMessageIsPinnedNotify->isPinned;
+            Emit("message.updated", MessageToJson(accountId, chatId, cached.front()));
+          }
+        }
       }
       break;
 
@@ -1028,6 +1040,53 @@ void ChatModel::OnServiceMessage(std::shared_ptr<ServiceMessage> p_ServiceMessag
         Emit("chat.joined", json{ { "accountId", accountId }, { "link", joinChatNotify->link },
                { "success", joinChatNotify->success }, { "chatId", joinChatNotify->chatId },
                { "error", joinChatNotify->error } });
+      }
+      break;
+
+    case SetDescriptionNotifyType:
+      {
+        std::shared_ptr<SetDescriptionNotify> notify = std::static_pointer_cast<SetDescriptionNotify>(p_ServiceMessage);
+        if (notify->success)
+        {
+          account.descriptions[notify->chatId] = notify->description;
+          Emit("description.updated", json{ { "accountId", accountId }, { "id", notify->chatId },
+                 { "description", notify->description } });
+        }
+
+        Emit("description.set", json{ { "accountId", accountId }, { "chatId", notify->chatId },
+               { "success", notify->success }, { "error", notify->error } });
+      }
+      break;
+
+    case DeviceSecurityNotifyType:
+      {
+        std::shared_ptr<DeviceSecurityNotify> securityNotify =
+          std::static_pointer_cast<DeviceSecurityNotify>(p_ServiceMessage);
+        if (securityNotify->isStatus)
+        {
+          account.security = json{ { "verified", securityNotify->verified },
+                                   { "askRecovery", securityNotify->askRecovery } };
+          Emit("account.security", json{ { "accountId", accountId }, { "verified", securityNotify->verified },
+                 { "askRecovery", securityNotify->askRecovery } });
+          break;
+        }
+
+        json emojis = json::array();
+        const json parsed = json::parse(securityNotify->emojis.empty() ? "[]" : securityNotify->emojis, nullptr, false);
+        if (parsed.is_array())
+        {
+          for (const auto& item : parsed)
+          {
+            if (item.is_array() && (item.size() == 2) && item[0].is_string() && item[1].is_string())
+            {
+              emojis.push_back(json{ { "emoji", item[0] }, { "name", item[1] } });
+            }
+          }
+        }
+
+        Emit("account.verification", json{ { "accountId", accountId }, { "txnId", securityNotify->txnId },
+               { "state", securityNotify->state }, { "otherDevice", securityNotify->otherDevice },
+               { "emojis", emojis }, { "reason", securityNotify->reason } });
       }
       break;
 
@@ -2875,6 +2934,37 @@ void ChatModel::EditMembers(const std::string& p_AccountId, const std::string& p
   SendProtocolRequest(p_AccountId, editMembersRequest);
 }
 
+void ChatModel::SetDescription(const std::string& p_AccountId, const std::string& p_ChatId,
+                               const std::string& p_Description)
+{
+  AccountState& account = GetAccountOrThrow(p_AccountId);
+  if (!HasFeature(p_AccountId, FeatureSetDescription))
+  {
+    throw ApiException(ApiErrorUnsupported, "changing the description is not supported for this account");
+  }
+
+  if (!account.chatInfos.count(p_ChatId))
+  {
+    throw ApiException(ApiErrorUnknownChat, "unknown chat " + p_ChatId);
+  }
+
+  std::shared_ptr<Protocol> protocol = m_ProtocolGetter(p_AccountId);
+  if (!protocol || !protocol->IsGroupChat(p_ChatId))
+  {
+    throw ApiException(ApiErrorInvalidParams, "only groups have a description");
+  }
+
+  // without surrounding white space (lines and spaces)
+  const std::string blank = " \t\r\n";
+  const size_t begin = p_Description.find_first_not_of(blank);
+  const std::string description =
+    (begin == std::string::npos) ? "" : p_Description.substr(begin, p_Description.find_last_not_of(blank) - begin + 1);
+  std::shared_ptr<SetDescriptionRequest> setDescriptionRequest = std::make_shared<SetDescriptionRequest>();
+  setDescriptionRequest->chatId = p_ChatId;
+  setDescriptionRequest->description = description;
+  SendProtocolRequest(p_AccountId, setDescriptionRequest);
+}
+
 void ChatModel::PinChat(const std::string& p_AccountId, const std::string& p_ChatId, bool p_IsPinned)
 {
   GetAccountOrThrow(p_AccountId);
@@ -2966,6 +3056,40 @@ bool ChatModel::GetShowJoined(const std::string& p_AccountId)
   return (ait != m_Accounts.end()) && ait->second.showJoined;
 }
 
+void ChatModel::DeviceSecurity(const std::string& p_AccountId, const std::string& p_Action,
+                               const std::string& p_TxnId, const std::string& p_Value)
+{
+  GetAccountOrThrow(p_AccountId);
+  if (!HasFeature(p_AccountId, FeatureDeviceSecurity))
+  {
+    throw ApiException(ApiErrorUnsupported, "device verification is not supported for this account");
+  }
+
+  static const std::set<std::string> s_Actions =
+    { "verify", "accept", "confirm", "mismatch", "cancel", "recoveryKey", "askRecovery" };
+  if (!s_Actions.count(p_Action))
+  {
+    throw ApiException(ApiErrorInvalidParams, "unknown action " + p_Action);
+  }
+
+  if (p_TxnId.empty() && (p_Action != "verify") && (p_Action != "recoveryKey") && (p_Action != "askRecovery"))
+  {
+    throw ApiException(ApiErrorInvalidParams, "txnId missing");
+  }
+
+  std::shared_ptr<DeviceSecurityRequest> securityRequest = std::make_shared<DeviceSecurityRequest>();
+  securityRequest->action = p_Action;
+  securityRequest->txnId = p_TxnId;
+  securityRequest->value = p_Value;
+  SendProtocolRequest(p_AccountId, securityRequest);
+}
+
+json ChatModel::GetSecurity(const std::string& p_AccountId)
+{
+  auto ait = m_Accounts.find(p_AccountId);
+  return (ait != m_Accounts.end()) ? ait->second.security : json();
+}
+
 void ChatModel::DeleteChat(const std::string& p_AccountId, const std::string& p_ChatId)
 {
   GetAccountOrThrow(p_AccountId);
@@ -3024,7 +3148,7 @@ std::string ChatModel::SelfId(const std::string& p_AccountId)
 }
 
 // A vote (voterId: optionIds, none = retracted) or, with poll set, the poll
-// as counted by the server; closed ends the poll.
+// as counted by the server; addOption adds an option; closed ends the poll.
 void ChatModel::ApplyPollNotify(ChatMessage& p_ChatMessage, const NewPollNotify& p_Notify)
 {
   json poll = json::parse(p_ChatMessage.poll, nullptr, false);
@@ -3051,6 +3175,27 @@ void ChatModel::ApplyPollNotify(ChatMessage& p_ChatMessage, const NewPollNotify&
     }
 
     p_ChatMessage.pollVotes = votes.dump();
+  }
+
+  if (!p_Notify.addOption.empty() && poll.is_object())
+  {
+    // an option added later: appended unless the poll has it already
+    const json option = json::parse(p_Notify.addOption, nullptr, false);
+    const std::string id = option.is_object() ? option.value("id", "") : "";
+    if (!id.empty() && !option.value("text", "").empty())
+    {
+      if (!poll.contains("options") || !poll["options"].is_array()) poll["options"] = json::array();
+      bool known = false;
+      for (const auto& existing : poll["options"])
+      {
+        known = known || (existing.is_object() && (existing.value("id", "") == id));
+      }
+
+      if (!known)
+      {
+        poll["options"].push_back(json{ { "id", id }, { "text", option.value("text", "") } });
+      }
+    }
   }
 
   if (p_Notify.closed && poll.is_object())
@@ -3596,6 +3741,7 @@ json ChatModel::CapabilitiesToJson(std::shared_ptr<Protocol> p_Protocol, const s
     { "joinChat", p_Protocol->HasFeature(FeatureJoinChat) },
     { "createGroup", p_Protocol->HasFeature(FeatureCreateGroup) },
     { "editMembers", p_Protocol->HasFeature(FeatureEditMembers) },
+    { "setDescription", p_Protocol->HasFeature(FeatureSetDescription) },
     { "polls", p_Protocol->HasFeature(FeaturePolls) },
     { "pollsInGroupsOnly", p_ProtocolName == "Telegram" }, // Telegram: polls only in groups
     { "limitedReactions", p_Protocol->HasFeature(FeatureLimitedReactions) },

@@ -129,6 +129,10 @@ WhatsApp/Meta, Signal or the Matrix Foundation.
   implementation and links braids as a secondary device. Signal does not
   support third-party clients officially.
 
+The messenger logos (from [Simple Icons](https://simpleicons.org)) only show
+which messenger an account or chat belongs to; they are trademarks of their
+owners and not covered by braids' license.
+
 braids stores sessions and the message cache in your home folder
 (`~/.config/braids`, files readable only by you). It never sends anything to
 anyone except the messengers themselves; link previews are fetched directly

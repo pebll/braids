@@ -136,6 +136,65 @@ function inline(text: string, mentions: Record<string, string>, selfId: string):
   return s.replace(/\u0000(\d+)\u0000/g, (_, i) => slots[Number(i)]);
 }
 
+// Bold and italic as typed in the composer: markers chosen in Settings
+// (default Markdown: **bold**, *italic*). Messages use the internal format
+// (doc/API.md): *bold* and _italic_; the protocols convert that for each
+// messenger (#75). Code is left as it is.
+export interface Emphasis {
+  bold: string;
+  italic: string;
+}
+
+export const EMPHASIS_PRESETS = {
+  markdown: { label: 'Markdown', hint: 'As in Element and most apps', bold: '**', italic: '*' },
+  whatsapp: { label: 'WhatsApp / Signal', hint: 'As typed in WhatsApp', bold: '*', italic: '_' },
+  telegram: { label: 'Telegram', hint: 'As typed in Telegram Desktop', bold: '**', italic: '__' },
+} as const;
+export type EmphasisPreset = keyof typeof EMPHASIS_PRESETS | 'custom';
+export const DEFAULT_EMPHASIS: Emphasis = { bold: '**', italic: '*' };
+
+// a marker: 1 to 3 punctuation characters, the two different
+export function validEmphasis(e: Emphasis): boolean {
+  const ok = (m: string) => /^[^\p{L}\p{N}\s]{1,3}$/u.test(m);
+  return ok(e.bold) && ok(e.italic) && e.bold !== e.italic;
+}
+
+const BEFORE = '(^|[\\s(\u0001\u0002])';
+const AFTER = '(?=$|[\\s).,!?:;\u0001\u0002])';
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+function outsideCode(text: string, convert: (part: string) => string): string {
+  return text
+    .split(/(```[\s\S]*?```|`[^`\n]+`)/g)
+    .map((part, i) => (i % 2 === 1 ? part : convert(part)))
+    .join('');
+}
+
+// replaces the marks from (longer markers first, so ** before *) by the
+// ones in to
+function swapMarks(text: string, from: Emphasis, to: Emphasis): string {
+  const pairs: [string, string][] = [[from.bold, '\u0001'], [from.italic, '\u0002']];
+  pairs.sort((a, b) => b[0].length - a[0].length);
+  return outsideCode(text, (part) => {
+    for (const [mark, slot] of pairs) {
+      const m = escapeRe(mark);
+      part = part.replace(new RegExp(`${BEFORE}${m}(?!\\s)([^\\n]+?)(?<!\\s)${m}${AFTER}`, 'g'), `$1${slot}$2${slot}`);
+    }
+    return part.replace(/\u0001/g, to.bold).replace(/\u0002/g, to.italic);
+  });
+}
+
+const INTERNAL: Emphasis = { bold: '*', italic: '_' };
+
+export function markdownToInternal(text: string, emphasis: Emphasis = DEFAULT_EMPHASIS): string {
+  return swapMarks(text, validEmphasis(emphasis) ? emphasis : DEFAULT_EMPHASIS, INTERNAL);
+}
+
+// a message's text for editing in the composer (the reverse of the above)
+export function internalToMarkdown(text: string, emphasis: Emphasis = DEFAULT_EMPHASIS): string {
+  return swapMarks(text, INTERNAL, validEmphasis(emphasis) ? emphasis : DEFAULT_EMPHASIS);
+}
+
 // Plain text (group description, bio) to safe HTML: line breaks and links.
 export function linkify(text: string): string {
   return text

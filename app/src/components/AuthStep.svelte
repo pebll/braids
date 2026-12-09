@@ -174,10 +174,14 @@
       {/if}
       {#if info.hint && !(prompt.message && prompt.message !== info.label)}<span class="hint">{info.hint}</span>{/if}
       {#if isRecovery}
-        <span class="hint">Don’t have it? Skip for now — older encrypted messages will show as “waiting for keys”. Type <code>never</code> to stop being asked.</span>
+        <span class="hint">Don’t have it? Skip for now — older encrypted messages will show as “waiting for keys”.</span>
       {/if}
     </div>
     <div class="foot">
+      {#if isRecovery && !value}
+        <!-- mxchat stores recovery_prompt=0 for this answer -->
+        <button type="button" class="btn ghost dont-ask" disabled={working} onclick={() => onSubmit('never')}>Don’t ask again</button>
+      {/if}
       <button type="button" class="btn ghost" onclick={onCancel}>{cancelLabel}</button>
       {#if prompt.isOptional && !value}
         <button type="submit" class="btn" class:primary={ssoChoice} disabled={working}>{isRecovery ? 'Skip for now' : ssoChoice ? 'Sign in with the browser' : 'Skip'}</button>
@@ -204,6 +208,6 @@
   .hint.small { margin: 0; font-size: 12px; color: var(--text-muted); }
   .code { font-family: var(--mono); font-size: 20px; letter-spacing: 0.12em; display: inline-block; margin-top: 6px; }
   .foot { display: flex; justify-content: flex-end; gap: 8px; margin: 4px -20px -20px; padding: 14px 20px; border-top: 1px solid var(--border); }
-  code { font-family: var(--mono); font-size: 12px; }
+  .dont-ask { margin-right: auto; }
   .sso { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; }
 </style>

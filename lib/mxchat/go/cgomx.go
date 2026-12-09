@@ -26,12 +26,16 @@ package main
 // extern void MxJoinChatNotify(int p_ConnId, char* p_Link, int p_Success, char* p_ChatId, char* p_Error);
 // extern void MxCreateGroupNotify(int p_ConnId, char* p_Name, int p_Success, char* p_ChatId, char* p_Error);
 // extern void MxEditMembersNotify(int p_ConnId, char* p_ChatId, char* p_UserIds, int p_Remove, int p_Success, char* p_Error);
+// extern void MxSetDescriptionNotify(int p_ConnId, char* p_ChatId, char* p_Description, int p_Success, char* p_Error);
 // extern void MxDeleteChatNotify(int p_ConnId, char* p_ChatId);
 // extern void MxDeleteMessageNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, int p_IsOutgoing);
 // extern void MxUpdateMuteNotify(int p_ConnId, char* p_ChatId, int p_IsMuted);
 // extern void MxUpdatePinNotify(int p_ConnId, char* p_ChatId, int p_IsPinned, long long p_TimePinned);
 // extern void MxCreateChatNotify(int p_ConnId, char* p_ChatId, int p_Success);
 // extern void MxRecoveryPrompt(int p_ConnId);
+// extern void MxRecoveryPromptNow(int p_ConnId);
+// extern void MxSecurityStatus(int p_ConnId, int p_Verified);
+// extern void MxVerificationNotify(int p_ConnId, char* p_TxnId, char* p_State, char* p_OtherDevice, char* p_Emojis, char* p_Reason);
 // extern void MxReportError(int p_ConnId, char* p_Message);
 // extern void MxSetStatus(int p_ConnId, int p_Flags);
 // extern void MxClearStatus(int p_ConnId, int p_Flags);
@@ -145,6 +149,24 @@ func CMxRecover(connId int, key *C.char) *C.char {
 	return C.CString(MxRecover(connId, C.GoString(key)))
 }
 
+//export CMxVerify
+func CMxVerify(connId int, action *C.char, txnId *C.char) *C.char {
+	return C.CString(MxVerify(connId, C.GoString(action), C.GoString(txnId)))
+}
+
+//export CMxPromptRecoveryNow
+func CMxPromptRecoveryNow(connId int) {
+	// the prompt waits for the user: not on the caller's thread
+	go C.MxRecoveryPromptNow(C.int(connId))
+}
+
+//export CMxSendSecurityStatus
+func CMxSendSecurityStatus(connId int) {
+	if conn := GetConn(connId); conn != nil {
+		go conn.sendSecurityStatus()
+	}
+}
+
 //export CMxGetChats
 func CMxGetChats(connId int) int {
 	return MxGetChats(connId)
@@ -240,6 +262,11 @@ func CMxCreateGroup(connId int, name *C.char, userIds *C.char) int {
 	return MxCreateGroup(connId, C.GoString(name), C.GoString(userIds))
 }
 
+//export CMxSetDescription
+func CMxSetDescription(connId int, chatId *C.char, description *C.char) int {
+	return MxSetDescription(connId, C.GoString(chatId), C.GoString(description))
+}
+
 //export CMxEditMembers
 func CMxEditMembers(connId int, chatId *C.char, userIds *C.char, remove int) int {
 	return MxEditMembers(connId, C.GoString(chatId), C.GoString(userIds), remove != 0)
@@ -328,6 +355,10 @@ func CMxEditMembersNotify(connId int, chatId string, userIds string, remove bool
 	C.MxEditMembersNotify(C.int(connId), C.CString(chatId), C.CString(userIds), C.int(BoolToInt(remove)), C.int(BoolToInt(success)), C.CString(errText))
 }
 
+func CMxSetDescriptionNotify(connId int, chatId string, description string, success bool, errText string) {
+	C.MxSetDescriptionNotify(C.int(connId), C.CString(chatId), C.CString(description), C.int(BoolToInt(success)), C.CString(errText))
+}
+
 func CMxNewDescriptionNotify(connId int, id string, description string) {
 	C.MxNewDescriptionNotify(C.int(connId), C.CString(id), C.CString(description))
 }
@@ -354,6 +385,15 @@ func CMxCreateChatNotify(connId int, chatId string, success int) {
 
 func CMxRecoveryPrompt(connId int) {
 	C.MxRecoveryPrompt(C.int(connId))
+}
+
+func CMxSecurityStatus(connId int, verified bool) {
+	C.MxSecurityStatus(C.int(connId), C.int(BoolToInt(verified)))
+}
+
+func CMxVerificationNotify(connId int, txnId string, state string, otherDevice string, emojis string, reason string) {
+	C.MxVerificationNotify(C.int(connId), C.CString(txnId), C.CString(state), C.CString(otherDevice), C.CString(emojis),
+		C.CString(reason))
 }
 
 func CMxReportError(connId int, message string) {

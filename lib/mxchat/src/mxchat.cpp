@@ -79,7 +79,8 @@ bool MxChat::HasFeature(ProtocolFeature p_ProtocolFeature) const
     FeatureEditMessagesAnytime |
     FeatureAutoGetContactsOnLogin |
     FeaturePinChat |
-    FeatureAvatars | FeatureDescriptions | FeatureJoinChat | FeatureCreateGroup | FeaturePolls | FeatureEditMembers;
+    FeatureAvatars | FeatureDescriptions | FeatureJoinChat | FeatureCreateGroup | FeaturePolls | FeatureEditMembers |
+    FeatureDeviceSecurity | FeatureSetDescription;
   return (p_ProtocolFeature & customFeatures);
 }
 
@@ -758,6 +759,15 @@ void MxChat::PerformRequest(std::shared_ptr<RequestMessage> p_RequestMessage)
       }
       break;
 
+    case SetDescriptionRequestType:
+      {
+        std::shared_ptr<SetDescriptionRequest> setDescriptionRequest =
+          std::static_pointer_cast<SetDescriptionRequest>(p_RequestMessage);
+        CMxSetDescription(m_ConnId, const_cast<char*>(setDescriptionRequest->chatId.c_str()),
+                          const_cast<char*>(setDescriptionRequest->description.c_str()));
+      }
+      break;
+
     case EditMembersRequestType:
       {
         std::shared_ptr<EditMembersRequest> editMembersRequest =
@@ -765,6 +775,38 @@ void MxChat::PerformRequest(std::shared_ptr<RequestMessage> p_RequestMessage)
         const std::string userIds = StrUtil::Join(editMembersRequest->userIds, "\n");
         CMxEditMembers(m_ConnId, const_cast<char*>(editMembersRequest->chatId.c_str()),
                        const_cast<char*>(userIds.c_str()), editMembersRequest->remove ? 1 : 0);
+      }
+      break;
+
+    case DeviceSecurityRequestType:
+      {
+        std::shared_ptr<DeviceSecurityRequest> securityRequest =
+          std::static_pointer_cast<DeviceSecurityRequest>(p_RequestMessage);
+        const std::string& action = securityRequest->action;
+        if (action == "askRecovery")
+        {
+          m_Config.Set("recovery_prompt", (securityRequest->value == "1") ? "1" : "0");
+          m_Config.Save();
+          SendSecurityStatus();
+        }
+        else if (action == "recoveryKey")
+        {
+          CMxPromptRecoveryNow(m_ConnId);
+        }
+        else
+        {
+          const std::string error =
+            TakeCString(CMxVerify(m_ConnId, const_cast<char*>(action.c_str()),
+                                  const_cast<char*>(securityRequest->txnId.c_str())));
+          if (!error.empty())
+          {
+            std::shared_ptr<DeviceSecurityNotify> notify = std::make_shared<DeviceSecurityNotify>(m_ProfileId);
+            notify->txnId = securityRequest->txnId;
+            notify->state = "cancelled";
+            notify->reason = "Verification is not possible right now (" + error + ").";
+            CallMessageHandler(notify);
+          }
+        }
       }
       break;
 
@@ -807,12 +849,13 @@ void MxChat::SetProtocolUiControl(bool p_IsTakeControl)
   TimeUtil::Sleep(0.100); // wait more than GetKey timeout
 }
 
-bool MxChat::RunRecoveryPrompt(bool p_IsSetup)
+bool MxChat::RunRecoveryPrompt(bool p_IsSetup, bool p_Force /*= false*/)
 {
   std::unique_lock<std::mutex> lock(m_RecoveryMutex, std::try_to_lock);
   if (!lock.owns_lock()) return false;
 
-  if (m_Config.Get("recovery_prompt") == "0") return false;
+  // p_Force: asked for by the user (braids: Settings), also when turned off
+  if (!p_Force && (m_Config.Get("recovery_prompt") == "0")) return false;
 
   // the terminal fallback needs the terminal released by the ui
   const bool useTerminal = !p_IsSetup && !m_AuthHandler;
@@ -848,6 +891,7 @@ bool MxChat::RunRecoveryPrompt(bool p_IsSetup)
     {
       m_Config.Set("recovery_prompt", "0");
       m_Config.Save();
+      SendSecurityStatus();
       break;
     }
 
@@ -896,6 +940,38 @@ void MxChat::RecoveryPrompt()
   if (!m_MessageHandler) return;
 
   RunRecoveryPrompt(false /*p_IsSetup*/);
+}
+
+void MxChat::RecoveryPromptNow()
+{
+  if (!m_MessageHandler) return;
+
+  RunRecoveryPrompt(false /*p_IsSetup*/, true /*p_Force*/);
+}
+
+void MxChat::SendSecurityStatus(bool p_Verified)
+{
+  {
+    std::unique_lock<std::mutex> lock(m_Mutex);
+    m_Verified = p_Verified;
+  }
+
+  SendSecurityStatus();
+}
+
+void MxChat::SendSecurityStatus()
+{
+  std::shared_ptr<DeviceSecurityNotify> notify = std::make_shared<DeviceSecurityNotify>(m_ProfileId);
+  notify->isStatus = true;
+  {
+    std::unique_lock<std::mutex> lock(m_Mutex);
+    notify->verified = m_Verified;
+  }
+  notify->askRecovery = (m_Config.Get("recovery_prompt") != "0");
+  // called from go and prompt threads too: through the worker thread
+  std::shared_ptr<DeferNotifyRequest> deferNotifyRequest = std::make_shared<DeferNotifyRequest>();
+  deferNotifyRequest->serviceMessage = notify;
+  SendRequest(deferNotifyRequest);
 }
 
 void MxChat::ReportError(const std::string& p_Message)
@@ -1427,6 +1503,24 @@ void MxEditMembersNotify(int p_ConnId, char* p_ChatId, char* p_UserIds, int p_Re
   free(p_Error);
 }
 
+void MxSetDescriptionNotify(int p_ConnId, char* p_ChatId, char* p_Description, int p_Success, char* p_Error)
+{
+  MxChat* instance = MxChat::GetInstance(p_ConnId);
+  if (instance != nullptr)
+  {
+    std::shared_ptr<SetDescriptionNotify> notify = std::make_shared<SetDescriptionNotify>(instance->GetProfileId());
+    notify->chatId = std::string(p_ChatId);
+    notify->description = std::string(p_Description);
+    notify->success = (p_Success != 0);
+    notify->error = std::string(p_Error);
+    DeferNotify(instance, notify);
+  }
+
+  free(p_ChatId);
+  free(p_Description);
+  free(p_Error);
+}
+
 void MxDeleteChatNotify(int p_ConnId, char* p_ChatId)
 {
   MxChat* instance = MxChat::GetInstance(p_ConnId);
@@ -1551,6 +1645,46 @@ void MxRecoveryPrompt(int p_ConnId)
   {
     instance->RecoveryPrompt();
   }
+}
+
+void MxRecoveryPromptNow(int p_ConnId)
+{
+  MxChat* instance = MxChat::GetInstance(p_ConnId);
+  if (instance != nullptr)
+  {
+    instance->RecoveryPromptNow();
+  }
+}
+
+void MxSecurityStatus(int p_ConnId, int p_Verified)
+{
+  MxChat* instance = MxChat::GetInstance(p_ConnId);
+  if (instance != nullptr)
+  {
+    instance->SendSecurityStatus(p_Verified != 0);
+  }
+}
+
+void MxVerificationNotify(int p_ConnId, char* p_TxnId, char* p_State, char* p_OtherDevice, char* p_Emojis,
+                          char* p_Reason)
+{
+  MxChat* instance = MxChat::GetInstance(p_ConnId);
+  if (instance != nullptr)
+  {
+    std::shared_ptr<DeviceSecurityNotify> notify = std::make_shared<DeviceSecurityNotify>(instance->GetProfileId());
+    notify->txnId = std::string(p_TxnId);
+    notify->state = std::string(p_State);
+    notify->otherDevice = std::string(p_OtherDevice);
+    notify->emojis = std::string(p_Emojis);
+    notify->reason = std::string(p_Reason);
+    DeferNotify(instance, notify);
+  }
+
+  free(p_TxnId);
+  free(p_State);
+  free(p_OtherDevice);
+  free(p_Emojis);
+  free(p_Reason);
 }
 
 void MxReportError(int p_ConnId, char* p_Message)

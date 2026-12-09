@@ -12,7 +12,7 @@ import { plainText } from './format';
 import { ACCOUNT_COLORS, protocolMeta } from './protocols';
 import { settings, type ChatCategory } from './settings.svelte';
 import type { LightboxItem } from './ui.svelte';
-import type { Account, ApiEvent, AuthPrompt, Chat, Contact, FileRef, Message } from './types';
+import type { Account, ApiEvent, AuthPrompt, Chat, Contact, FileRef, Message, Verification } from './types';
 import { ApiError } from './types';
 
 export const API_MAJOR = '0';
@@ -101,6 +101,7 @@ class Store {
   members = $state<Record<string, Contact[]>>({});
   membersCanAdd = $state<Record<string, boolean>>({}); // chat key -> self may add members
   private pendingMemberEdits = new Map<string, (r: { success: boolean; error: string }) => void>();
+  private pendingDescriptions = new Map<string, (r: { success: boolean; error: string }) => void>();
   typing = $state<Record<string, Record<string, string>>>({}); // key -> userId -> name
   presence = $state<Record<string, { isOnline: boolean; timeSeen: number }>>({}); // accountId\u0001userId
   avatars = $state<Record<string, string>>({}); // accountId\u0001user or chat id -> image path ('' none)
@@ -116,6 +117,11 @@ class Store {
   drafts = $state<Record<string, string>>({});
   toasts = $state<Toast[]>([]);
   wizardSetupId = $state(''); // open add-account wizard ('' closed, 'new' choosing protocol)
+  // first start: the messengers chosen on the welcome screen, logged in to
+  // one after the other; the first is the current setup's
+  wizardQueue = $state<string[]>([]);
+  // the device verification in progress (VerifyDialog), null without one
+  verification = $state<Verification | null>(null);
   focused = $state(true);
   networkOnline = $state(true);
   staleSince = $state(0); // after sleep or a network outage, until the accounts caught up (ms, 0: fresh)
@@ -602,6 +608,29 @@ class Store {
         }
         break;
       }
+      case 'account.security': {
+        const a = this.accounts[p.accountId];
+        if (a) a.security = { verified: !!p.verified, askRecovery: !!p.askRecovery };
+        break;
+      }
+      case 'account.verification': {
+        // the one shown: same transaction, or the one just started here (its
+        // id comes with the first event)
+        const cur = this.verification;
+        const prev = cur && cur.accountId === p.accountId && (cur.txnId === p.txnId || !cur.txnId) ? cur : null;
+        // only a request from another device opens the dialog (an echo of a
+        // closed one does not), and not over one in progress
+        if (!prev && (p.state !== 'requested' || (cur && !['done', 'cancelled'].includes(cur.state)))) break;
+        this.verification = {
+          accountId: p.accountId,
+          txnId: p.txnId || prev?.txnId || '',
+          state: p.state,
+          otherDevice: p.otherDevice || prev?.otherDevice || '',
+          emojis: p.emojis?.length ? p.emojis : prev?.emojis ?? [],
+          reason: p.reason ?? '',
+        };
+        break;
+      }
       case 'account.connected':
         this.connectedAccounts[p.accountId] = p.success;
         break;
@@ -645,6 +674,9 @@ class Store {
       }
       case 'members.updated':
         this.setMembers(p);
+        break;
+      case 'description.set':
+        this.pendingDescriptions.get(chatKey(p.accountId, p.chatId))?.(p);
         break;
       case 'members.edited':
         this.pendingMemberEdits.get(`${p.accountId}\u0002${p.chatId}\u0002${p.remove ? '-' : '+'}`)?.(p);
@@ -930,7 +962,46 @@ class Store {
     }
   }
 
+  // Changes a group's description; throws with the messenger's reason when
+  // that fails. The new text follows as description.updated.
+  async setDescription(accountId: string, chatId: string, description: string): Promise<void> {
+    const key = chatKey(accountId, chatId);
+    const result = new Promise<{ success: boolean; error: string }>((resolve) => {
+      this.pendingDescriptions.set(key, resolve);
+      setTimeout(() => resolve({ success: false, error: 'No answer from the messenger.' }), 60000);
+    });
+    try {
+      await api.call('chats.setDescription', { accountId, chatId, description });
+      const r = await result;
+      if (!r.success) throw new Error(r.error || 'Could not change the description.');
+    } finally {
+      this.pendingDescriptions.delete(key);
+    }
+  }
+
   // ---- setups ----
+
+  // Device verification (Matrix): "verify", "accept", "confirm",
+  // "mismatch", "cancel" (doc/API.md accounts.security)
+  async verify(accountId: string, action: string) {
+    const txnId = this.verification?.accountId === accountId ? this.verification.txnId : '';
+    if (action === 'verify') {
+      this.verification = { accountId, txnId: '', state: 'waiting', otherDevice: '', emojis: [], reason: '' };
+    }
+    try {
+      await api.call('accounts.security', { accountId, action, txnId });
+    } catch (e) {
+      if (this.verification?.accountId === accountId) this.verification = { ...this.verification, state: 'cancelled', reason: e instanceof ApiError ? e.message : String((e as Error)?.message ?? e) };
+      else this.toastError(e);
+    }
+  }
+
+  // Opens the wizard for the first of these messengers; it goes on with the
+  // others when one is done or skipped.
+  async startWizard(protocols: string[]) {
+    this.wizardSetupId = await this.addAccount(protocols[0]);
+    this.wizardQueue = protocols;
+  }
 
   async addAccount(protocol: string): Promise<string> {
     const { setupId } = await api.call('accounts.add', { protocol });

@@ -12,6 +12,7 @@
 -->
 <script lang="ts">
   import { ArrowDown, ChevronLeft, ChevronUp, EllipsisVertical, Lock, PanelRight, PhoneIncoming, PhoneMissed, PhoneOutgoing, Pin, Plus, Search, Upload, Video, X } from '@lucide/svelte';
+  import { errorTopic, openHelp } from '../lib/help';
   import { onDestroy, onMount, tick, untrack } from 'svelte';
   import { chatMenu } from '../lib/actions';
   import * as api from '../lib/api';
@@ -185,7 +186,10 @@
   });
 
   function scrollToBottom() {
-    if (scroller) scroller.scrollTop = scroller.scrollHeight;
+    if (scroller) {
+      scroller.scrollTop = scroller.scrollHeight;
+      lastTop = scroller.scrollTop;
+    }
     atBottom = true;
   }
 
@@ -231,9 +235,18 @@
     }
   }
 
+  // the last scroll position: only scrolling up leaves the bottom. Content
+  // that grew below (images, previews) before the scroll event came does not:
+  // the view then follows it (ResizeObserver below) (#76)
+  let lastTop = 0;
+
   function onScroll() {
     if (!scroller) return;
-    atBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 60;
+    const top = scroller.scrollTop;
+    const nearBottom = scroller.scrollHeight - top - scroller.clientHeight < 60;
+    atBottom = nearBottom || (atBottom && top >= lastTop - 1);
+    lastTop = top;
+    if (atBottom && !nearBottom) scrollToBottom();
     // away from the bottom the window stays where it is (new messages do not
     // shift it)
     if (!atBottom && !startId && items.length) startId = items[startIdx].id;
@@ -434,6 +447,7 @@
       <div class="account-banner" class:error={account.state === 'error'}>
         {account.state === 'error' ? account.error || 'This account has a problem.' : `${store.accountName(accountId)} is offline — messages are sent when it reconnects.`}
         {#if account.state === 'error'}
+          <button class="link-btn" onclick={() => openHelp(errorTopic(account.protocol, account.error))}>What can I do?</button>
           <button class="link-btn" onclick={() => { ui.settingsSection = 'accounts'; ui.settingsAccount = accountId; ui.settingsOpen = true; }}>Account settings</button>
         {/if}
       </div>

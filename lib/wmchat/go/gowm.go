@@ -1861,6 +1861,9 @@ func (handler *WmEventHandler) HandleMessage(messageInfo types.MessageInfo, msg 
 	case msg.PollUpdateMessage != nil:
 		handler.HandlePollUpdateMessage(messageInfo, msg)
 
+	case msg.PollAddOptionMessage != nil:
+		handler.HandlePollAddOptionMessage(messageInfo, msg)
+
 	default:
 		handler.HandleUnsupportedMessage(messageInfo, msg, isSyncRead)
 	}
@@ -2474,6 +2477,10 @@ func (handler *WmEventHandler) HandleSecretEncryptedMessage(messageInfo types.Me
 		LOG_WARNING(fmt.Sprintf("decrypt secret encrypted message failed: %v", err))
 		return
 	}
+
+	// braids: unwrap like whatsmeow does for received messages (an edited
+	// poll may come wrapped)
+	decrypted = (&events.Message{Info: messageInfo, RawMessage: decrypted}).UnwrapRaw().Message
 
 	originalId := msg.GetSecretEncryptedMessage().GetTargetMessageKey().GetID()
 	if originalId != "" {

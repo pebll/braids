@@ -6,12 +6,14 @@
   braids is distributed under the GNU AGPL v3 license, see LICENSE for details.
 -->
 <script lang="ts">
-  import { Bell, Bug, ChevronLeft, Info, Keyboard, Lightbulb, Monitor, Moon, Pencil, Plus, RotateCcw, Settings as SettingsIcon, Sun, Trash2, Users, X } from '@lucide/svelte';
+  import { Bell, Bug, CircleHelp, Code, ExternalLink, FileText, ListTodo, ScrollText, ChevronLeft, Info, Keyboard, Lightbulb, Monitor, Moon, Pencil, Plus, RotateCcw, Settings as SettingsIcon, ShieldAlert, ShieldCheck, Sun, Trash2, Users, X } from '@lucide/svelte';
   import * as api from '../lib/api';
+  import { errorTopic, openHelp } from '../lib/help';
   import { ACCOUNT_COLORS, protocolMeta } from '../lib/protocols';
   import {
     ACTIONS, GROUPS, addBinding, bindings, comboKeys, comboLabel, comboOf, isDefault, isMac, isUsableCombo, removeBinding, resetBindings, type Action,
   } from '../lib/keybinds.svelte';
+  import { EMPHASIS_PRESETS, validEmphasis, type EmphasisPreset } from '../lib/format';
   import { settings, type TextSize, type Theme } from '../lib/settings.svelte';
   import { store } from '../lib/store.svelte';
   import { ui } from '../lib/ui.svelte';
@@ -19,6 +21,11 @@
   import ProtocolBadge from './ProtocolBadge.svelte';
 
   const ISSUES = 'https://github.com/pebll/braids/issues';
+  const CHANGELOG = 'https://github.com/pebll/braids/blob/main/CHANGELOG.md';
+
+  function open(url: string) {
+    api.openUrl(url).catch((e) => store.toastError(e));
+  }
   const SECTIONS = [
     { id: 'general', label: 'General', icon: SettingsIcon },
     { id: 'notifications', label: 'Notifications', icon: Bell },
@@ -131,6 +138,11 @@
     updateStatus = u ? '' : 'braids is up to date.';
   }
 
+  const emphasisExample = $derived.by(() => {
+    const e = validEmphasis(settings.emphasis) ? settings.emphasis : EMPHASIS_PRESETS.markdown;
+    return `${e.bold}bold${e.bold} and ${e.italic}italic${e.italic}`;
+  });
+
   function set<K extends keyof typeof settings>(key: K, value: (typeof settings)[K]) {
     (settings as any)[key] = value;
     settings.save();
@@ -151,6 +163,26 @@
     try {
       await api.call('accounts.setOption', { accountId: a.accountId, name: 'showJoinedMessages', value });
       a.options = { ...a.options, showJoinedMessages: value };
+    } catch (e) {
+      store.toastError(e);
+    }
+  }
+
+  // Matrix: the recovery key prompt at start, off after "Don't ask again"
+  async function setAskRecovery(value: boolean) {
+    if (!account) return;
+    try {
+      await api.call('accounts.security', { accountId: account.accountId, action: 'askRecovery', value: value ? '1' : '0' });
+    } catch (e) {
+      store.toastError(e);
+    }
+  }
+
+  async function enterRecoveryKey() {
+    if (!account) return;
+    try {
+      await api.call('accounts.security', { accountId: account.accountId, action: 'recoveryKey' });
+      ui.settingsOpen = false; // the prompt opens over the main window
     } catch (e) {
       store.toastError(e);
     }
@@ -213,6 +245,7 @@
           {#if s.id === 'about' && store.update}<span class="nav-dot" title={`braids ${store.update.version} is available`}></span>{/if}
         </button>
       {/each}
+      <button class="help-link" onclick={() => openHelp()}><CircleHelp size={16} />Help & FAQ<ExternalLink size={13} /></button>
     </nav>
     <div class="pane scroll">
       <button class="icon-btn close" aria-label="Close settings" onclick={close}><X size={18} /></button>
@@ -257,6 +290,25 @@
           <div class="row-text"><b>Preview chats on hover</b><span>Rest the pointer on a chat to read its new messages without opening it (they stay unread).</span></div>
           <button class="toggle" role="switch" aria-checked={settings.chatPreview} aria-label="Preview chats on hover" onclick={() => set('chatPreview', !settings.chatPreview)}></button>
         </div>
+        <div class="row">
+          <div class="row-text"><b>Bold and italic</b><span>How you mark them when typing: {emphasisExample}. braids converts them for each messenger.</span></div>
+          <select class="emphasis-select" aria-label="Bold and italic markers" value={settings.emphasisPreset}
+            onchange={(e) => set('emphasisPreset', (e.target as HTMLSelectElement).value as EmphasisPreset)}>
+            {#each Object.entries(EMPHASIS_PRESETS) as [id, p]}<option value={id}>{p.label}: {p.bold}bold{p.bold} {p.italic}italic{p.italic}</option>{/each}
+            <option value="custom">Custom</option>
+          </select>
+        </div>
+        {#if settings.emphasisPreset === 'custom'}
+          <div class="row compact">
+            <div class="row-text"><span>{validEmphasis(settings.customEmphasis) ? 'Up to 3 symbols each, not letters or digits.' : 'Use 1 to 3 symbols each (no letters, digits or spaces), different for bold and italic. Until then, Markdown is used.'}</span></div>
+            <div class="emphasis-custom">
+              <label>Bold <input aria-label="Bold marker" maxlength="3" value={settings.customEmphasis.bold}
+                oninput={(e) => set('customEmphasis', { ...settings.customEmphasis, bold: (e.target as HTMLInputElement).value.trim() })} /></label>
+              <label>Italic <input aria-label="Italic marker" maxlength="3" value={settings.customEmphasis.italic}
+                oninput={(e) => set('customEmphasis', { ...settings.customEmphasis, italic: (e.target as HTMLInputElement).value.trim() })} /></label>
+            </div>
+          </div>
+        {/if}
         <div class="row">
           <div class="row-text"><b>Enter sends the message</b><span>Off: Ctrl+Enter sends, Enter adds a line.</span></div>
           <button class="toggle" role="switch" aria-checked={settings.enterSends} aria-label="Enter sends" onclick={() => set('enterSends', !settings.enterSends)}></button>
@@ -339,7 +391,7 @@
           </div>
         </div>
         {#if account.state === 'error' && account.error}
-          <div class="banner danger">{account.error}</div>
+          <div class="banner danger"><span>{account.error} <button class="link-btn" onclick={() => openHelp(errorTopic(account!.protocol, account!.error))}>What can I do?</button></span></div>
         {/if}
         <div class="field">
           <label for="acct-name">Display name</label>
@@ -367,6 +419,33 @@
             <button class="toggle" role="switch" aria-label="Joined Telegram messages" aria-checked={!!account.options?.showJoinedMessages}
               onclick={() => setShowJoined(!account.options?.showJoinedMessages)}></button>
           </div>
+        {/if}
+        {#if account.security}
+          {@const sec = account.security}
+          <div class="device">
+            <div class="device-status" class:ok={sec.verified}>
+              {#if sec.verified}<ShieldCheck size={20} />{:else}<ShieldAlert size={20} />{/if}
+              <div class="row-text">
+                <b>{sec.verified ? 'This device is verified' : 'This device is not verified'}</b>
+                <span>{sec.verified
+                  ? 'Your other devices trust braids, and it can unlock older encrypted messages.'
+                  : 'Verify it to unlock older encrypted messages and to show it as trusted to others.'}</span>
+              </div>
+            </div>
+            {#if !sec.verified}
+              <div class="buttons">
+                <button class="btn primary" onclick={() => store.verify(account!.accountId, 'verify')} disabled={account.state !== 'online'}>Verify with another device</button>
+                <button class="btn" onclick={enterRecoveryKey} disabled={account.state !== 'online'}>Enter recovery key</button>
+              </div>
+            {/if}
+          </div>
+          {#if !sec.askRecovery}
+            <div class="row">
+              <div class="row-text"><b>Ask for the recovery key</b><span>You chose “Don’t ask again”. On: braids asks at start while this device is not verified.</span></div>
+              <button class="toggle" role="switch" aria-label="Ask for the recovery key" aria-checked={false}
+                onclick={() => setAskRecovery(true)}></button>
+            </div>
+          {/if}
         {/if}
         <div class="buttons">
           <button class="btn danger" onclick={removeAccount} disabled={removing}><Trash2 size={16} />Remove account…</button>
@@ -402,19 +481,22 @@
             </div>
             <label class="check"><input type="checkbox" checked={settings.checkUpdates} onchange={(e) => set('checkUpdates', e.currentTarget.checked)} />Check for updates automatically</label>
           {/if}
-          <div class="feedback">
-            <b>Feedback</b>
-            <span>Found a bug or have an idea? Tell us on GitHub (needs a GitHub account).</span>
-            <div class="buttons center">
-              <button class="btn" onclick={() => reportBug().catch((e) => store.toastError(e))}><Bug size={16} />Report a bug</button>
-              <button class="btn" onclick={() => api.openUrl(`${ISSUES}/new?template=feature_request.md`).catch((e) => store.toastError(e))}><Lightbulb size={16} />Suggest a feature</button>
-              <button class="btn" onclick={() => api.openUrl(ISSUES).catch((e) => store.toastError(e))}>Known issues</button>
+          <div class="links">
+            <div class="group">
+              <button onclick={() => openHelp()}><CircleHelp size={16} /><span>Help & FAQ</span><ExternalLink size={13} /></button>
+              <button onclick={() => open(CHANGELOG)}><ScrollText size={16} /><span>What’s new (changelog)</span><ExternalLink size={13} /></button>
             </div>
-          </div>
-          <p>Free software under the GNU Affero General Public License v3.</p>
-          <div class="buttons center">
-            <button class="btn" onclick={() => api.openUrl('https://github.com/pebll/braids').catch((e) => store.toastError(e))}>Source code</button>
-            <button class="btn" onclick={() => api.openLicenses().catch((e) => store.toastError(e))}>Third-party licenses</button>
+            <div class="group-title">Feedback <span>on GitHub, needs an account</span></div>
+            <div class="group">
+              <button onclick={() => reportBug().catch((e) => store.toastError(e))}><Bug size={16} /><span>Report a bug</span><ExternalLink size={13} /></button>
+              <button onclick={() => open(`${ISSUES}/new?template=feature_request.md`)}><Lightbulb size={16} /><span>Suggest a feature</span><ExternalLink size={13} /></button>
+              <button onclick={() => open(ISSUES)}><ListTodo size={16} /><span>Known issues</span><ExternalLink size={13} /></button>
+            </div>
+            <div class="group-title">License <span>free software under the GNU AGPL v3</span></div>
+            <div class="group">
+              <button onclick={() => open('https://github.com/pebll/braids')}><Code size={16} /><span>Source code</span><ExternalLink size={13} /></button>
+              <button onclick={() => api.openLicenses().catch((e) => store.toastError(e))}><FileText size={16} /><span>Third-party licenses</span></button>
+            </div>
           </div>
         </div>
       {/if}
@@ -431,6 +513,8 @@
   nav button { display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 10px; border: 0; border-radius: var(--radius-md); background: none; text-align: left; font-size: 14px; color: var(--text); }
   nav button:hover { background: var(--hover); }
   nav button.active { background: var(--selected); font-weight: 600; }
+  .help-link { margin-top: auto; color: var(--text-2) !important; }
+  .help-link :global(svg:last-child) { margin-left: auto; color: var(--text-muted); }
   .nav-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); margin-left: auto; }
   .pane { flex: 1; padding: 20px 24px; position: relative; display: flex; flex-direction: column; gap: 4px; }
   .close { position: absolute; right: 12px; top: 12px; }
@@ -446,6 +530,13 @@
     height: 30px; border: 1px solid var(--border-strong); border-radius: var(--radius-md);
     background: var(--surface-2); padding: 0 8px; color: var(--text); font-size: 13px;
   }
+  .emphasis-select, .emphasis-custom input {
+    height: 30px; border: 1px solid var(--border-strong); border-radius: var(--radius-md);
+    background: var(--surface-2); padding: 0 8px; color: var(--text); font-size: 13px; flex-shrink: 0;
+  }
+  .emphasis-custom { display: flex; gap: 12px; flex-shrink: 0; }
+  .emphasis-custom label { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-2); }
+  .emphasis-custom input { width: 56px; font-family: var(--mono); text-align: center; }
   .custom-size { display: flex; align-items: center; gap: 4px; color: var(--text-2); }
   .custom-size input { width: 64px; }
   .section { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); margin-top: 16px; }
@@ -469,20 +560,31 @@
   .colors button[aria-checked='true'] { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--text); }
   .hint { font-size: 12px; color: var(--text-muted); }
   .buttons { display: flex; gap: 8px; margin-top: 16px; }
-  .buttons.center { justify-content: center; }
   .acct-row { display: flex; align-items: center; gap: 12px; padding: 10px 4px; border: 0; border-bottom: 1px solid var(--border); background: none; text-align: left; color: var(--text-2); }
   .acct-row .row-text { flex: 1; }
   .acct-row:hover { background: var(--hover); }
   .about { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; padding-top: 24px; }
   .about h2 { margin: 8px 0 0; }
-  .about p { color: var(--text-2); max-width: 340px; }
-  .feedback { display: flex; flex-direction: column; align-items: center; gap: 4px; margin: 16px 0 4px; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--radius-lg); max-width: 460px; }
-  .feedback b { font-weight: 600; }
-  .feedback > span { font-size: 13px; color: var(--text-2); }
-  .feedback .btn { display: inline-flex; align-items: center; gap: 6px; }
+  .links { width: min(420px, 100%); margin-top: 20px; padding-bottom: 24px; text-align: left; }
+  .group { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
+  .group button {
+    display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 8px 14px; border: 0; background: none;
+    text-align: left; font-size: 14px; color: var(--text);
+  }
+  .group button + button { border-top: 1px solid var(--border); }
+  .group button:hover { background: var(--hover); }
+  .group button > :global(svg:first-child) { color: var(--text-2); flex-shrink: 0; }
+  .group button span { flex: 1; }
+  .group button > :global(svg:last-child:not(:first-child)) { color: var(--text-muted); }
+  .group-title { margin: 18px 0 6px 2px; font-size: 13px; font-weight: 600; color: var(--text-2); }
+  .group-title span { font-weight: 400; color: var(--text-muted); margin-left: 4px; }
   @media (max-width: 700px) {
     .settings { flex-direction: column; height: calc(100vh - 32px); }
     nav { width: auto; flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--border); }
     .nav-title { display: none; }
   }
+  .device { display: flex; flex-direction: column; gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+  .device-status { display: flex; gap: 10px; align-items: flex-start; color: var(--warning); }
+  .device-status.ok { color: var(--success); }
+  .device-status :global(svg) { flex-shrink: 0; margin-top: 2px; }
 </style>

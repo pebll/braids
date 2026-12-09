@@ -175,6 +175,36 @@ func MxEditMembers(connId int, chatId string, userIds string, remove bool) int {
 	return 0
 }
 
+// MxSetDescription changes a room's topic; answered with CMxSetDescriptionNotify.
+func MxSetDescription(connId int, chatId string, description string) int {
+	conn := GetConn(connId)
+	if conn == nil {
+		return -1
+	}
+
+	go func() {
+		if !conn.waitReady(time.Minute) {
+			CMxSetDescriptionNotify(connId, chatId, description, false, "The account is not connected.")
+			return
+		}
+
+		ctx, cancel := conn.requestContext()
+		defer cancel()
+		_, err := conn.client.SendStateEvent(ctx, id.RoomID(chatId), event.StateTopic, "",
+			&event.TopicEventContent{Topic: description})
+		if err != nil {
+			LOG_WARNING(fmt.Sprintf("set topic failed: %v", err))
+			CMxSetDescriptionNotify(connId, chatId, description, false,
+				"Could not change the description: "+memberError(err))
+			return
+		}
+
+		CMxSetDescriptionNotify(connId, chatId, description, true, "")
+	}()
+
+	return 0
+}
+
 // the server's reason, without the request details
 func memberError(err error) string {
 	var httpErr mautrix.HTTPError

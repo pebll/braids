@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -78,6 +79,39 @@ func MxGetContacts(connId int) int {
 
 	conn.sendAllContacts()
 	return 0
+}
+
+// braids' text format marks bold as *bold* and strikethrough as ~strike~
+// (doc/API.md); Markdown (CommonMark) wants **bold** and ~~strike~~. Code
+// spans are left as they are.
+var (
+	internalBold   = regexp.MustCompile("(^|[\\s(])\\*([^*\\s][^*\\n]*?)\\*($|[\\s).,!?:;])")
+	internalStrike = regexp.MustCompile("(^|[\\s(])~([^~\\s][^~\\n]*?)~($|[\\s).,!?:;])")
+	codeSpan       = regexp.MustCompile("```[\\s\\S]*?```|`[^`\\n]+`")
+)
+
+func internalToMarkdown(text string) string {
+	convert := func(part string) string {
+		// adjacent marks share a separator: until nothing changes
+		for {
+			next := internalBold.ReplaceAllString(part, "$1**$2**$3")
+			next = internalStrike.ReplaceAllString(next, "$1~~$2~~$3")
+			if next == part {
+				return part
+			}
+			part = next
+		}
+	}
+
+	var out strings.Builder
+	last := 0
+	for _, loc := range codeSpan.FindAllStringIndex(text, -1) {
+		out.WriteString(convert(text[last:loc[0]]))
+		out.WriteString(text[loc[0]:loc[1]])
+		last = loc[1]
+	}
+	out.WriteString(convert(text[last:]))
+	return out.String()
 }
 
 // mentionsToMarkdown replaces "@Name" occurrences of given mentions with
@@ -236,7 +270,7 @@ func MxSendMessage(connId int, chatId string, text string, quotedId string, file
 		// a caption: body (and formatted body) hold the text, filename the
 		// file's name (media captions, Matrix spec v1.10)
 		if text != "" {
-			mdText, userIDs := mentionsToMarkdown(text, mentionsJson)
+			mdText, userIDs := mentionsToMarkdown(internalToMarkdown(text), mentionsJson)
 			rendered := format.RenderMarkdown(mdText, true, false)
 			content.Body = rendered.Body
 			content.Format = rendered.Format
@@ -244,7 +278,7 @@ func MxSendMessage(connId int, chatId string, text string, quotedId string, file
 			content.Mentions = &event.Mentions{UserIDs: userIDs}
 		}
 	} else {
-		mdText, userIDs := mentionsToMarkdown(text, mentionsJson)
+		mdText, userIDs := mentionsToMarkdown(internalToMarkdown(text), mentionsJson)
 		rendered := format.RenderMarkdown(mdText, true, false)
 		content = &rendered
 		content.MsgType = event.MsgText

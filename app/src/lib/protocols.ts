@@ -5,6 +5,8 @@
 // braids is distributed under the GNU AGPL v3 license, see LICENSE for details.
 
 import { siMatrix, siSignal, siTelegram, siWhatsapp } from 'simple-icons';
+import { settings } from './settings.svelte';
+import { ui } from './ui.svelte';
 
 export interface ProtocolMeta {
   name: string;
@@ -13,9 +15,22 @@ export interface ProtocolMeta {
   color: string; // default account color
   description: string;
   warning?: string;
+  // shown once, before the first account of this messenger is added
+  notice?: { title: string; body: string; confirm: string };
   qrSteps?: string[];
   linkTitle?: string;
   linkHint?: string;
+}
+
+// Shows the messenger's one-time notice, if it has one the user has not yet
+// confirmed. False: the user cancelled, do not add the account.
+export async function confirmNotice(protocol: string): Promise<boolean> {
+  const notice = PROTOCOLS[protocol]?.notice;
+  if (!notice || settings.noticesSeen.includes(protocol)) return true;
+  if (!(await ui.confirm(notice.title, notice.body, notice.confirm))) return false;
+  settings.noticesSeen = [...settings.noticesSeen, protocol];
+  settings.save();
+  return true;
 }
 
 export const ACCOUNT_COLORS = ['blue', 'green', 'violet', 'teal', 'amber', 'rose', 'sienna', 'slate'];
@@ -38,6 +53,11 @@ export const PROTOCOLS: Record<string, ProtocolMeta> = {
     color: 'green',
     description: 'Link as a device with a QR code',
     warning: 'Unofficial client — WhatsApp may restrict accounts using it.',
+    notice: {
+      title: 'Before you link WhatsApp',
+      body: 'braids is not an official WhatsApp app. WhatsApp does not allow unofficial clients and may restrict or ban accounts that use one. Use it at your own risk.',
+      confirm: 'I understand, continue',
+    },
     qrSteps: ['Open <b>WhatsApp</b> on your phone', 'Tap <b>Settings</b> → <b>Linked devices</b>', 'Tap <b>Link a device</b>', 'Point your phone at this code'],
     linkTitle: 'Link WhatsApp',
     linkHint: 'braids appears as a linked device, like WhatsApp Web.',
