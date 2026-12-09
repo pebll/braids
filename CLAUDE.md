@@ -180,6 +180,14 @@ Scheduled-later features are in `doc/BACKLOG.md`.
 - Matrix sync: each sync runs in its own context (`MxConn.syncCancel`),
   cancelled by `MxReconnect` and a watchdog (`syncStuckAfter`), because
   mautrix's `StopSync` only acts after a successful sync.
+- Matrix device security (#61–#63): `DeviceSecurityRequest` /
+  `DeviceSecurityNotify` (protocol.h, `FeatureDeviceSecurity`), API
+  `accounts.security`, events `account.security` / `account.verification`,
+  `Account.security`; mxchat `gomx_verify.go` (emoji verification, backup key
+  by secret sharing), `utdFinalText` "can't be unlocked" (`gomx_crypto.go`);
+  app `VerifyDialog.svelte`, the device section in Settings → Accounts.
+  Dummy: `/verifyrequest`, `/askrecovery off`, `/locked`; test
+  `tests/braidsd/test_matrix_security.py`.
 - Group members: `EditMembersRequest` / `EditMembersNotify` (protocol.h,
   `FeatureEditMembers`, Matrix only: invite / kick), API `members.add`,
   `members.remove`, `members.edited`; `NewGroupMembersNotify.canAdd` /

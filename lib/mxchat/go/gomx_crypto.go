@@ -93,7 +93,66 @@ func (conn *MxConn) addPending(ctx context.Context, evt *event.Event) {
 
 		conn.crypto.RequestSession(context.Background(), evt.RoomID, content.SenderKey, content.SessionID,
 			evt.Sender, content.DeviceID)
+		conn.finalizeIfKeysNowhere(content.SessionID)
 	}()
+}
+
+// how long other devices have to answer a key request before a message
+// counts as one that can't be unlocked; a variable for tests
+var utdFinalAfter = 30 * time.Second
+
+// finalizeIfKeysNowhere waits for the other devices to answer the key
+// request; if the session's messages are still locked and the key backup
+// cannot have the keys (it was checked, or the account has none), their
+// placeholders change to the final "can't be unlocked" (#61). Keys arriving
+// later still unlock them (they stay pending).
+func (conn *MxConn) finalizeIfKeysNowhere(sessionID id.SessionID) {
+	select {
+	case <-time.After(utdFinalAfter):
+	case <-conn.ctx.Done():
+		return
+	}
+
+	if !conn.backupCannotHelp() {
+		return
+	}
+
+	var evts []*event.Event
+	conn.mu.Lock()
+	for _, evt := range conn.state.Pending {
+		content, ok := evt.Content.Parsed.(*event.EncryptedEventContent)
+		if ok && content.SessionID == sessionID && conn.utdShown[evt.ID] {
+			evts = append(evts, evt)
+		}
+	}
+	conn.mu.Unlock()
+
+	for _, evt := range evts {
+		msg := conn.utdMessage(evt)
+		msg.Text = utdFinalText
+		conn.emitMessage(msg, 0)
+	}
+}
+
+// backupCannotHelp: this device reads the key backup (so it was checked), or
+// the account has no key backup at all. Otherwise (a backup this device
+// cannot read yet) verifying the device may still unlock the messages.
+func (conn *MxConn) backupCannotHelp() bool {
+	conn.mu.Lock()
+	hasBackupKey := (conn.backupKey != nil)
+	conn.mu.Unlock()
+	if hasBackupKey {
+		return true
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	version, err := conn.client.GetKeyBackupLatestVersion(ctx)
+	if errors.Is(err, mautrix.MNotFound) {
+		return true
+	}
+
+	return (err == nil) && ((version == nil) || (version.Version == ""))
 }
 
 func (conn *MxConn) onSessionReceived(ctx context.Context, roomID id.RoomID, sessionID id.SessionID,
@@ -448,6 +507,7 @@ func MxRecover(connId int, input string) string {
 	}
 
 	LOG_INFO("device cross-signed")
+	defer func() { go conn.sendSecurityStatus() }()
 
 	// key backup
 	backupKeyBytes, err := mach.SSSS.GetDecryptedAccountData(ctx, event.AccountDataMegolmBackupKey, key)
@@ -456,39 +516,6 @@ func MxRecover(connId int, input string) string {
 		return ""
 	}
 
-	backupKey, err := backup.MegolmBackupKeyFromBytes(backupKeyBytes)
-	if err != nil {
-		LOG_WARNING(fmt.Sprintf("invalid backup key: %v", err))
-		return ""
-	}
-
-	versionInfo, err := mach.GetAndVerifyLatestKeyBackupVersion(ctx, backupKey)
-	if err != nil || versionInfo == nil {
-		LOG_WARNING(fmt.Sprintf("key backup verification failed: %v", err))
-		return ""
-	}
-
-	if err := mach.CryptoStore.PutSecret(ctx, id.SecretMegolmBackupV1,
-		base64.StdEncoding.EncodeToString(backupKeyBytes)); err != nil {
-		LOG_WARNING(fmt.Sprintf("store backup key failed: %v", err))
-	}
-
-	conn.mu.Lock()
-	conn.backupKey = backupKey
-	conn.backupVersion = versionInfo.Version
-	conn.mu.Unlock()
-	LOG_INFO(fmt.Sprintf("key backup version %s enabled", versionInfo.Version))
-
-	// restore old keys and back up local ones in the background
-	go func() {
-		bgCtx := context.Background()
-		if err := mach.GetAndStoreKeyBackup(bgCtx, versionInfo.Version, backupKey); err != nil {
-			LOG_WARNING(fmt.Sprintf("key backup restore failed: %v", err))
-		}
-
-		conn.retryAllPending()
-		conn.uploadAllSessions(backupKey, versionInfo.Version)
-	}()
-
+	conn.enableBackup(ctx, backupKeyBytes)
 	return ""
 }

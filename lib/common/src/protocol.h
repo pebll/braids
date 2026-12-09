@@ -42,7 +42,8 @@ enum ProtocolFeature
   FeaturePolls = (1 << 16), // braids extension: sends polls (ChatMessage.poll), handles VotePollRequest
   FeatureEditMembers = (1 << 17), // braids extension: handles EditMembersRequest, fills NewGroupMembersNotify.canAdd/canRemove
   FeatureReplyPrivately = (1 << 18), // braids extension: sends ChatMessage.quotedChatId (a reply quoting another chat's message)
-  FeatureSetDescription = (1 << 19), // braids extension: handles SetDescriptionRequest
+  FeatureDeviceSecurity = (1 << 19), // braids extension: handles DeviceSecurityRequest, sends DeviceSecurityNotify
+  FeatureSetDescription = (1 << 20), // braids extension: handles SetDescriptionRequest
 };
 
 // Interactive authentication (account setup and re-login), braids extension.
@@ -188,6 +189,7 @@ enum MessageType
   ReconnectRequestType, // braids extension
   VotePollRequestType, // braids extension
   EditMembersRequestType, // braids extension
+  DeviceSecurityRequestType, // braids extension
   SetDescriptionRequestType, // braids extension
   // Service messages
   ServiceMessageType,
@@ -223,6 +225,7 @@ enum MessageType
   CreateGroupNotifyType, // braids extension
   NewPollNotifyType, // braids extension
   EditMembersNotifyType, // braids extension
+  DeviceSecurityNotifyType, // braids extension
   SetDescriptionNotifyType, // braids extension
 };
 
@@ -651,6 +654,21 @@ public:
   bool remove = false;
 };
 
+// Device verification and the recovery key (Matrix), braids extension
+// (FeatureDeviceSecurity). Actions: "verify" starts a verification with the
+// own other devices; "accept", "confirm" (the emojis match), "mismatch" and
+// "cancel" act on the verification txnId; "recoveryKey" asks for the
+// recovery key now; "askRecovery" with value "1" or "0" turns the recovery
+// key prompt at start on or off. Progress comes as DeviceSecurityNotify.
+class DeviceSecurityRequest : public RequestMessage
+{
+public:
+  virtual MessageType GetMessageType() const { return DeviceSecurityRequestType; }
+  std::string action;
+  std::string txnId;
+  std::string value;
+};
+
 // Change a group's description (Matrix: the room topic), braids extension.
 // Answered with SetDescriptionNotify.
 class SetDescriptionRequest : public RequestMessage
@@ -931,6 +949,26 @@ public:
   bool remove = false;
   bool success = false;
   std::string error; // why not, for the user
+};
+
+// braids extension (FeatureDeviceSecurity): the device's status (isStatus),
+// or the progress of a verification: state "requested" (by another device:
+// accept or cancel), "waiting" (for the other device), "emojis" (compare:
+// confirm or mismatch), "done", "cancelled" (reason for the user).
+class DeviceSecurityNotify : public ServiceMessage
+{
+public:
+  explicit DeviceSecurityNotify(const std::string& p_ProfileId)
+    : ServiceMessage(p_ProfileId) { }
+  virtual MessageType GetMessageType() const { return DeviceSecurityNotifyType; }
+  bool isStatus = false;
+  bool verified = false; // this device is verified (cross-signed)
+  bool askRecovery = true; // the recovery key prompt at start is on
+  std::string txnId;
+  std::string state;
+  std::string otherDevice; // name of the other device, if known
+  std::string emojis; // JSON [[emoji, name], ...] for state "emojis"
+  std::string reason;
 };
 
 // The answer to SetDescriptionRequest, braids extension. On success braidsd

@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>braids help</title>
+<meta name="description" content="Help and frequently asked questions for braids: installing, signing in to Telegram, WhatsApp, Signal and Matrix, encrypted messages and what each messenger can do.">
+<link rel="icon" href="img/braids-icon.svg" type="image/svg+xml">
+<style>
+  :root {
+    --bg: #FAF9F7; --bg-alt: #F3F1EE; --surface: #FFFFFF; --border: #E5E1DC;
+    --text: #1C1917; --text-2: #4F4A45; --muted: #6B655F;
+    --accent: #A84A1A; --accent-hover: #8A3C14; --accent-soft: #F7E8DD; --on-accent: #FFFFFF;
+    --code-bg: #1C1917; --code-text: #F2EFEB;
+    --font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', Cantarell, Inter, 'Segoe UI', Roboto, system-ui, sans-serif;
+    --mono: 'JetBrains Mono', 'SF Mono', ui-monospace, 'DejaVu Sans Mono', Menlo, monospace;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #151311; --bg-alt: #1B1917; --surface: #211E1B; --border: #35302C;
+      --text: #F2EFEB; --text-2: #CFC8C1; --muted: #A39B93;
+      --accent: #E58A55; --accent-hover: #F0A273; --accent-soft: #3B2A1F; --on-accent: #1C1917;
+      --code-bg: #0E0D0C; --code-text: #F2EFEB;
+      color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; scroll-padding-top: 76px; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.65 var(--font); -webkit-font-smoothing: antialiased; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { color: var(--accent-hover); text-decoration: underline; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
+  h1, h2, h3 { line-height: 1.2; letter-spacing: -0.02em; margin: 0; }
+
+  header { position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, var(--bg) 85%, transparent); backdrop-filter: blur(12px); border-bottom: 1px solid var(--border); }
+  header .wrap { display: flex; align-items: center; gap: 24px; height: 60px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; color: var(--text); }
+  .brand:hover { color: var(--text); text-decoration: none; }
+  .brand img { width: 26px; height: 26px; }
+  .brand .dark { display: none; }
+  @media (prefers-color-scheme: dark) { .brand .light { display: none; } .brand .dark { display: block; } }
+  header nav { margin-left: auto; display: flex; gap: 24px; font-size: 15px; }
+  header nav a { color: var(--text-2); }
+
+  .intro { padding: 56px 0 24px; }
+  .intro h1 { font-size: clamp(32px, 5vw, 48px); }
+  .intro p { color: var(--text-2); font-size: 18px; max-width: 640px; margin: 12px 0 0; }
+
+  .layout { display: grid; grid-template-columns: 240px 1fr; gap: 48px; padding: 24px 0 80px; }
+  .layout > * { min-width: 0; }
+  .toc { position: sticky; top: 84px; align-self: start; font-size: 14px; }
+  .toc b { display: block; font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 18px 0 6px; }
+  .toc b:first-child { margin-top: 0; }
+  .toc a { display: block; padding: 3px 0; color: var(--text-2); }
+  .toc a:hover { color: var(--accent); }
+
+  .group + .group { margin-top: 56px; }
+  .group > h2 { font-size: 26px; margin-bottom: 8px; }
+  .entry { padding: 20px 0; border-bottom: 1px solid var(--border); }
+  .entry:target { background: var(--accent-soft); margin: 0 -16px; padding: 20px 16px; border-radius: 12px; border-bottom-color: transparent; }
+  .entry h3 { font-size: 19px; margin-bottom: 8px; }
+  .entry p, .entry li { color: var(--text-2); }
+  .entry p { margin: 0 0 10px; }
+  .entry ol, .entry ul { margin: 0 0 10px; padding-left: 22px; }
+  .entry li + li { margin-top: 4px; }
+  b.ui { color: var(--text); font-weight: 600; }
+  code { font: 14px var(--mono); padding: 1px 6px; border-radius: 6px; background: var(--bg-alt); border: 1px solid var(--border); overflow-wrap: anywhere; }
+  pre { margin: 0 0 10px; padding: 12px 14px; border-radius: 10px; background: var(--code-bg); color: var(--code-text); font: 13px/1.6 var(--mono); overflow-x: auto; }
+  .note { padding: 12px 16px; border-radius: 10px; background: var(--bg-alt); border: 1px solid var(--border); font-size: 15px; }
+
+  .table-wrap { overflow-x: auto; margin: 8px 0 10px; }
+  table { border-collapse: collapse; width: 100%; font-size: 15px; min-width: 560px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { color: var(--text); font-weight: 600; }
+  td { color: var(--text-2); }
+  td:first-child { color: var(--text); }
+
+  footer { padding: 40px 0 56px; color: var(--muted); font-size: 14px; border-top: 1px solid var(--border); }
+  footer .links { display: flex; gap: 20px; flex-wrap: wrap; margin-bottom: 8px; }
+
+  @media (max-width: 820px) {
+    .layout { grid-template-columns: 1fr; gap: 24px; }
+    .toc { position: static; columns: 2; }
+    .toc b { break-after: avoid; }
+    header nav a:not(:last-child) { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <a class="brand" href="./"><img class="light" src="img/braids-mark.svg" alt=""><img class="dark" src="img/braids-mark-dark.svg" alt="">braids</a>
+    <nav>
+      <a href="./#download">Download</a>
+      <a href="https://github.com/pebll/braids/issues">Report a problem</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="intro">
+    <h1>Help &amp; FAQ</h1>
+    <p>Answers to the questions people ask most. Something missing or wrong? <a href="https://github.com/pebll/braids/issues">Tell us on GitHub</a>.</p>
+  </div>
+
+  <div class="layout">
+    <aside class="toc" aria-label="Contents">
+      <b>Getting started</b>
+      <a href="#install">Installing and updating</a>
+      <a href="#data">Where your data is</a>
+      <b>Signing in</b>
+      <a href="#telegram-login">Telegram</a>
+      <a href="#whatsapp-login">WhatsApp</a>
+      <a href="#signal-login">Signal</a>
+      <a href="#matrix-login">Matrix</a>
+      <a href="#login-failed">Signing in failed</a>
+      <a href="#connection">Offline or not connecting</a>
+      <b>Matrix encryption</b>
+      <a href="#recovery-key">The recovery key</a>
+      <a href="#verify-matrix">Verifying braids</a>
+      <a href="#locked-messages">Messages that stay locked</a>
+      <b>Messengers</b>
+      <a href="#whatsapp-ban">Is WhatsApp safe to use?</a>
+      <a href="#limits">What each messenger can do</a>
+    </aside>
+
+    <div>
+      <section class="group" aria-labelledby="g-start">
+        <h2 id="g-start">Getting started</h2>
+
+        <div class="entry" id="install">
+          <h3>How do I install and update braids?</h3>
+          <p>braids runs on Linux (x86_64 and ARM64). The <a href="./#download">download section</a> lists every way to install it. To update:</p>
+          <ul>
+            <li><b class="ui">Install script</b>: run the same command again; it installs the latest version.</li>
+            <li><b class="ui">.deb</b>, <b class="ui">Flatpak</b>, <b class="ui">AppImage</b>, <b class="ui">archive</b>: download the new version from the releases page and install it the same way.</li>
+            <li><b class="ui">Nix</b>: <code>nix profile upgrade</code>, or update your flake input.</li>
+          </ul>
+          <p>braids tells you when a new version is out (<b class="ui">Settings → About</b>). Updating never needs a new login: your accounts, settings and unsent messages stay.</p>
+        </div>
+
+        <div class="entry" id="data">
+          <h3>Where are my messages stored?</h3>
+          <p>On your computer only, in <code>~/.config/braids</code> (files readable only by you). braids has no server and sends nothing anywhere except to the messengers themselves; link previews are fetched directly from the linked site and can be turned off in <b class="ui">Settings → General</b>.</p>
+        </div>
+      </section>
+
+      <section class="group" aria-labelledby="g-login">
+        <h2 id="g-login">Signing in</h2>
+
+        <div class="entry" id="telegram-login">
+          <h3>Signing in to Telegram</h3>
+          <p>Choose <b class="ui">Telegram</b> and either scan the QR code (Telegram on your phone: <b class="ui">Settings → Devices → Link Desktop Device</b>) or enter your phone number. With the phone number, Telegram sends the code to your Telegram app (not by SMS, if you are signed in somewhere). If you set a two-step verification password, braids asks for it next.</p>
+          <p>The code expired or was wrong? Start again: Telegram sends a new one. Asked to sign in again later? You (or Telegram) ended the session under <b class="ui">Devices</b>; add the account again.</p>
+        </div>
+
+        <div class="entry" id="whatsapp-login">
+          <h3>Linking WhatsApp</h3>
+          <ol>
+            <li>Open WhatsApp on your phone and go to <b class="ui">Settings → Linked devices</b>.</li>
+            <li>Tap <b class="ui">Link a device</b> and scan the QR code braids shows. A new code appears by itself when one expires.</li>
+          </ol>
+          <p>braids then works like WhatsApp Web, also when your phone is off. WhatsApp logs out linked devices when the phone was not used for about 14 days; link braids again then. Read <a href="#whatsapp-ban">Is WhatsApp safe to use?</a> first.</p>
+        </div>
+
+        <div class="entry" id="signal-login">
+          <h3>Linking Signal</h3>
+          <ol>
+            <li>Open Signal on your phone and go to <b class="ui">Settings → Linked devices</b>.</li>
+            <li>Tap <b class="ui">Link new device</b> (the <b class="ui">+</b>) and scan the QR code braids shows.</li>
+          </ol>
+          <p>Signal needs a phone as the main device; braids is linked to it, like Signal Desktop. Signal unlinks devices that were not used for a long time; link braids again then. Messages from before the link are not transferred.</p>
+        </div>
+
+        <div class="entry" id="matrix-login">
+          <h3>Signing in to Matrix</h3>
+          <p>Enter your full user ID (like <code>@alice:matrix.org</code>). braids finds your homeserver by itself; if not, enter its address. Then your password, or, on servers that use it, sign in with your organization in the browser.</p>
+          <p>Next braids asks for your <a href="#recovery-key">recovery key</a> to unlock older encrypted messages. You can skip it and <a href="#verify-matrix">verify braids with another device</a> instead.</p>
+          <p>“Session is no longer valid”: the device was logged out (for example in Element under <b class="ui">Sessions</b>). Remove the account in <b class="ui">Settings → Accounts</b> and add it again.</p>
+        </div>
+
+        <div class="entry" id="login-failed">
+          <h3>Signing in failed</h3>
+          <ul>
+            <li>Check that your computer is online and the date and time are right.</li>
+            <li>Try again: QR codes and codes expire after a short time.</li>
+            <li>Check the user ID or phone number (with the country code, like <code>+44</code>).</li>
+            <li>See the steps for <a href="#telegram-login">Telegram</a>, <a href="#whatsapp-login">WhatsApp</a>, <a href="#signal-login">Signal</a> or <a href="#matrix-login">Matrix</a>.</li>
+          </ul>
+          <p>Still failing? <b class="ui">Settings → About → Report a bug</b> opens an issue with the details we need (no messages or passwords).</p>
+        </div>
+
+        <div class="entry" id="connection">
+          <h3>An account is offline or does not connect</h3>
+          <p>braids reconnects by itself when the network comes back and after your computer wakes up; messages you write meanwhile wait and are sent then. If an account stays offline:</p>
+          <ul>
+            <li>Check your internet connection, VPN or proxy.</li>
+            <li>Look at the account in <b class="ui">Settings → Accounts</b>: an error there says what happened.</li>
+            <li>If the error says the session ended or the device was logged out or unlinked, remove the account and add it again (your other devices are not affected).</li>
+            <li>Quit braids from the tray menu and start it again.</li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="group" aria-labelledby="g-matrix">
+        <h2 id="g-matrix">Matrix encryption</h2>
+
+        <div class="entry" id="recovery-key">
+          <h3>What is the recovery key?</h3>
+          <p>Matrix keeps the keys of your encrypted messages in a backup on your server, locked with the recovery key (or a security passphrase). You got it when you set up encryption in Element or another Matrix app; Element shows the options under <b class="ui">Settings → Security &amp; Privacy</b>. With it, braids becomes a trusted device and can unlock your older encrypted messages.</p>
+          <p>Don’t have it? Choose <b class="ui">Skip for now</b> and <a href="#verify-matrix">verify braids with another device</a>, which does the same. <b class="ui">Don’t ask again</b> stops the question at start; turn it back on in <b class="ui">Settings → Accounts → your Matrix account</b>, where you can also <b class="ui">Enter recovery key</b> any time.</p>
+        </div>
+
+        <div class="entry" id="verify-matrix">
+          <h3>How do I verify braids?</h3>
+          <ol>
+            <li>In braids: <b class="ui">Settings → Accounts</b>, your Matrix account, <b class="ui">Verify with another device</b>.</li>
+            <li>On a device where you are already signed in (Element on your phone or computer), accept the request.</li>
+            <li>Both show seven emojis. If they are the same, in the same order, choose <b class="ui">They match</b> on both.</li>
+          </ol>
+          <p>You can also start it on the other device (in Element: <b class="ui">Settings → Sessions</b>, braids’ session, <b class="ui">Verify session</b>); braids then asks whether to accept. After the verification your other devices trust braids, and it gets the key backup from them, so older messages unlock in the background.</p>
+          <p>It stopped? Both devices need to be online and to accept within a few minutes. “The emojis did not match” means something was wrong: do not continue, and try again.</p>
+        </div>
+
+        <div class="entry" id="locked-messages">
+          <h3>Why can’t braids read some encrypted messages?</h3>
+          <p>Every encrypted message needs a key. Messages sent after braids was signed in get their keys right away. For older ones braids asks your key backup and your other devices:</p>
+          <ul>
+            <li><b class="ui">Encrypted — waiting for the key</b>: the key may still come. <a href="#verify-matrix">Verify braids</a> or enter your <a href="#recovery-key">recovery key</a>, then they unlock by themselves.</li>
+            <li><b class="ui">This message can’t be unlocked</b>: the key exists nowhere braids can reach. Typically the message was sent before you had any device with a key backup, or before you joined the room. Other Matrix apps can’t read it either. If a key does turn up later, the message still unlocks.</li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="group" aria-labelledby="g-msg">
+        <h2 id="g-msg">Messengers</h2>
+
+        <div class="entry" id="whatsapp-ban">
+          <h3>Is WhatsApp safe to use with braids?</h3>
+          <p>braids is not an official WhatsApp app: it uses <a href="https://github.com/tulir/whatsmeow">whatsmeow</a>, an independent implementation. WhatsApp does not allow unofficial clients and may restrict or ban accounts that use one. This is rare for normal use, but possible, so braids asks you to confirm once before linking WhatsApp. Use it at your own risk.</p>
+          <p>Telegram and Matrix welcome other apps. Signal does not officially support them; braids links to it like Signal Desktop.</p>
+        </div>
+
+        <div class="entry" id="limits">
+          <h3>What can each messenger do in braids?</h3>
+          <p>braids offers what the messenger itself allows. Where they differ:</p>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th></th><th>Telegram</th><th>WhatsApp</th><th>Signal</th><th>Matrix</th></tr></thead>
+              <tbody>
+                <tr><td>Edit a message</td><td>about 48 hours</td><td>15 minutes</td><td>about 24 hours</td><td>any time</td></tr>
+                <tr><td>Reactions</td><td>the chat’s set</td><td>one each</td><td>one each</td><td>one each in braids</td></tr>
+                <tr><td>Polls</td><td>in groups</td><td>yes</td><td>yes</td><td>yes</td></tr>
+                <tr><td>Pin and archive chats</td><td>yes</td><td>yes</td><td>not yet</td><td>pin as favorite</td></tr>
+                <tr><td>Add and remove group members</td><td>not yet</td><td>not yet</td><td>not yet</td><td>yes</td></tr>
+                <tr><td>Calls shown in the chat</td><td>all, with length</td><td>calls on this computer and the phone’s call log</td><td>that a call came in</td><td>voice and video calls, not Element Call</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>braids does not make voice or video calls; take them in the messenger’s own app. Muting a chat and <b class="ui">Mark as unread</b> are braids’ own settings for now and do not change the chat in your other apps.</p>
+        </div>
+      </section>
+    </div>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="links">
+      <a href="./">braids home</a>
+      <a href="https://github.com/pebll/braids">Source code</a>
+      <a href="https://github.com/pebll/braids/issues">Report a problem</a>
+    </div>
+    <p>braids is not affiliated with Telegram, WhatsApp/Meta, Signal or the Matrix Foundation.</p>
+  </div>
+</footer>
+
+</body>
+</html>

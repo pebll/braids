@@ -37,6 +37,19 @@ export interface Account {
   syncing: boolean; // the protocol is fetching / syncing
   capabilities: Capabilities;
   options?: { showJoinedMessages?: boolean }; // braids' own (accounts.setOption)
+  // Matrix: whether this device is verified, and whether the recovery key is
+  // asked for at start (off after "Don't ask again"); null until known
+  security?: { verified: boolean; askRecovery: boolean } | null;
+}
+
+// a device verification by comparing emojis (account.verification)
+export interface Verification {
+  accountId: string;
+  txnId: string;
+  state: 'requested' | 'waiting' | 'emojis' | 'done' | 'cancelled';
+  otherDevice: string;
+  emojis: { emoji: string; name: string }[];
+  reason: string;
 }
 
 export interface FileRef {

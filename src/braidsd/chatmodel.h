@@ -100,6 +100,11 @@ public:
   // that have nothing else out of the list (kept with the mute settings)
   void SetShowJoined(const std::string& p_AccountId, bool p_Show);
   bool GetShowJoined(const std::string& p_AccountId);
+  // FeatureDeviceSecurity (Matrix): verification and recovery key actions
+  // (DeviceSecurityRequest), and the device's status (null without it)
+  void DeviceSecurity(const std::string& p_AccountId, const std::string& p_Action, const std::string& p_TxnId,
+                      const std::string& p_Value);
+  json GetSecurity(const std::string& p_AccountId);
   void DeleteChat(const std::string& p_AccountId, const std::string& p_ChatId);
   void SetCurrentChat(const std::string& p_AccountId, const std::string& p_ChatId);
   void FindMessage(const std::string& p_AccountId, const std::string& p_ChatId, const std::string& p_Text,
@@ -181,6 +186,7 @@ private:
     // poll votes that arrived before their poll (chat id \x01 msg id -> votes)
     std::map<std::string, std::vector<std::shared_ptr<NewPollNotify>>> pendingPollVotes;
     bool online = false;
+    json security; // FeatureDeviceSecurity: {verified, askRecovery}, null until known
   };
 
   struct PendingReply

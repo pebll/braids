@@ -13,7 +13,7 @@
 // Usage: peer -hs http://localhost:8008 -user bob -pass test-bob-pw -store DIR
 //
 // Commands:
-//   create <invitee> [encrypted]      create room, prints room id
+//   create <invitee> [encrypted]      create room, prints room id (invitee "-": nobody)
 //   publicroom <alias> [name...]      create a public room #alias:server, prints room id
 //   join <room>                       join room
 //   send <room> <text...>             send text (markdown)
@@ -31,6 +31,12 @@
 //                                     backup; prints the recovery key
 //   backup                            upload all megolm sessions to key backup
 //   verified <user> <device>          check if a device is cross-signed by its owner
+//   verifystart                       ask the own other devices to verify (emojis),
+//                                     events verify_requested, verify_ready, verify_sas,
+//                                     verify_done, verify_cancelled
+//   verifyaccept <txn>                accept a verification request
+//   verifyconfirm <txn>               the emojis match
+//   verifycancel <txn>                cancel a verification
 //   logout                            log out this device
 //   sleep <seconds>
 //   quit
@@ -58,6 +64,7 @@ import (
 	"maunium.net/go/mautrix/crypto/attachment"
 	"maunium.net/go/mautrix/crypto/backup"
 	"maunium.net/go/mautrix/crypto/cryptohelper"
+	"maunium.net/go/mautrix/crypto/verificationhelper"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/format"
 	"maunium.net/go/mautrix/id"
@@ -81,6 +88,41 @@ type peer struct {
 	password  string
 	backupKey *backup.MegolmBackupKey
 	backupVer id.KeyBackupVersion
+	verifier  *verificationhelper.VerificationHelper
+	verifyOwn sync.Map // txn id -> true: started here
+}
+
+// verification callbacks: printed as events; the side that asked starts
+// comparing emojis when the other is ready, as Element does
+func (p *peer) VerificationRequested(ctx context.Context, txnID id.VerificationTransactionID, from id.UserID, fromDevice id.DeviceID) {
+	out(map[string]any{"type": "verify_requested", "txn": txnID, "from": from, "device": fromDevice})
+}
+
+func (p *peer) VerificationReady(ctx context.Context, txnID id.VerificationTransactionID, otherDeviceID id.DeviceID, supportsSAS, supportsScanQRCode bool, qrCode *verificationhelper.QRCode) {
+	out(map[string]any{"type": "verify_ready", "txn": txnID, "device": otherDeviceID, "sas": supportsSAS})
+	if _, own := p.verifyOwn.Load(txnID); own && supportsSAS {
+		go func() {
+			if err := p.verifier.StartSAS(context.Background(), txnID); err != nil {
+				out(map[string]any{"type": "verify_error", "txn": txnID, "error": err.Error()})
+			}
+		}()
+	}
+}
+
+func (p *peer) VerificationCancelled(ctx context.Context, txnID id.VerificationTransactionID, code event.VerificationCancelCode, reason string) {
+	out(map[string]any{"type": "verify_cancelled", "txn": txnID, "code": code, "reason": reason})
+}
+
+func (p *peer) VerificationDone(ctx context.Context, txnID id.VerificationTransactionID, method event.VerificationMethod) {
+	out(map[string]any{"type": "verify_done", "txn": txnID})
+}
+
+func (p *peer) ShowSAS(ctx context.Context, txnID id.VerificationTransactionID, emojis []rune, emojiDescriptions []string, decimals []int) {
+	list := make([]string, 0, len(emojis))
+	for _, e := range emojis {
+		list = append(list, string(e))
+	}
+	out(map[string]any{"type": "verify_sas", "txn": txnID, "emojis": list, "names": emojiDescriptions})
 }
 
 func main() {
@@ -120,6 +162,10 @@ func main() {
 	client.Crypto = helper
 
 	p := &peer{client: client, helper: helper, password: *pass}
+	p.verifier = verificationhelper.NewVerificationHelper(client, helper.Machine(), nil, p, false, false, true)
+	if err := p.verifier.Init(ctx); err != nil {
+		panic(err)
+	}
 	out(map[string]any{"type": "ready", "user": client.UserID, "device": client.DeviceID})
 
 	syncer.OnEventType(event.EventMessage, func(ctx context.Context, evt *event.Event) {
@@ -287,7 +333,10 @@ func (p *peer) command(ctx context.Context, line string) (map[string]any, error)
 		return map[string]any{"room": resp.RoomID.String()}, nil
 
 	case "create":
-		req := &mautrix.ReqCreateRoom{Preset: "private_chat", Invite: []id.UserID{id.UserID(arg(1))}}
+		req := &mautrix.ReqCreateRoom{Preset: "private_chat"}
+		if arg(1) != "-" {
+			req.Invite = []id.UserID{id.UserID(arg(1))}
+		}
 		if arg(2) == "encrypted" {
 			req.InitialState = []*event.Event{{Type: event.StateEncryption,
 				Content: event.Content{Parsed: &event.EncryptionEventContent{Algorithm: id.AlgorithmMegolmV1}}}}
@@ -505,6 +554,23 @@ func (p *peer) command(ctx context.Context, line string) (map[string]any, error)
 		}
 		return map[string]any{"signed": signed}, nil
 
+	case "verifystart":
+		txn, err := p.verifier.StartVerification(ctx, cli.UserID)
+		if err == nil {
+			p.verifyOwn.Store(txn, true)
+		}
+		return map[string]any{"txn": txn}, err
+
+	case "verifyaccept":
+		return nil, p.verifier.AcceptVerification(ctx, id.VerificationTransactionID(arg(1)))
+
+	case "verifyconfirm":
+		return nil, p.verifier.ConfirmSAS(ctx, id.VerificationTransactionID(arg(1)))
+
+	case "verifycancel":
+		_ = p.verifier.CancelVerification(ctx, id.VerificationTransactionID(arg(1)), event.VerificationCancelCodeUser, "cancelled by the peer")
+		return nil, nil
+
 	case "logout":
 		_, err := cli.Logout(ctx)
 		return nil, err
@@ -562,6 +628,11 @@ func (p *peer) bootstrap(ctx context.Context) (map[string]any, error) {
 
 	if err := mach.SSSS.SetEncryptedAccountData(ctx, event.AccountDataMegolmBackupKey, backupKey.Bytes(), ssssKey); err != nil {
 		return nil, fmt.Errorf("store backup key: %w", err)
+	}
+
+	// kept locally, as Element does: shared with the own verified devices
+	if err := mach.CryptoStore.PutSecret(ctx, id.SecretMegolmBackupV1, base64.StdEncoding.EncodeToString(backupKey.Bytes())); err != nil {
+		return nil, fmt.Errorf("keep backup key: %w", err)
 	}
 
 	p.backupKey = backupKey

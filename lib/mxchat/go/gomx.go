@@ -24,6 +24,7 @@ import (
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/crypto/backup"
 	"maunium.net/go/mautrix/crypto/cryptohelper"
+	"maunium.net/go/mautrix/crypto/verificationhelper"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 	"maunium.net/go/mautrix/pushrules"
@@ -142,6 +143,10 @@ type MxConn struct {
 
 	backupKey     *backup.MegolmBackupKey
 	backupVersion id.KeyBackupVersion
+
+	// braids: device verification (gomx_verify.go); verifyOwn: started here
+	verifier  *verificationhelper.VerificationHelper
+	verifyOwn map[id.VerificationTransactionID]bool
 
 	// the running sync: cancelled by MxReconnect and the watchdog, which
 	// mautrix's StopSync cannot do (it only acts after a successful sync, not
@@ -802,6 +807,7 @@ func (conn *MxConn) run(pickleKey []byte) {
 	mach := helper.Machine()
 	mach.SessionReceived = conn.onSessionReceived
 	conn.loadBackupKey(ctx)
+	conn.initVerification(ctx)
 	conn.readyOnce.Do(func() { close(conn.ready) })
 	LOG_INFO("crypto ready")
 

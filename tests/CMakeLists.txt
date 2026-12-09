@@ -72,4 +72,10 @@ if(HAS_MATRIX AND Python3_FOUND)
                    --braidsd $<TARGET_FILE:braidsd>
                    --peer-src ${CMAKE_CURRENT_SOURCE_DIR}/../lib/mxchat/test/peer)
   set_tests_properties(braidsd_matrix PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
+  # device verification, recovery key prompt, "can't be unlocked" messages
+  add_test(NAME braidsd_matrix_security
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/braidsd/test_matrix_security.py
+                   --braidsd $<TARGET_FILE:braidsd>
+                   --peer-src ${CMAKE_CURRENT_SOURCE_DIR}/../lib/mxchat/test/peer)
+  set_tests_properties(braidsd_matrix_security PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
 endif()

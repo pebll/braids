@@ -90,7 +90,10 @@ func (conn *MxConn) handleSync(ctx context.Context, res *mautrix.RespSync, since
 		conn.firstSync = true
 		CMxClearStatus(conn.connId, FlagSyncing)
 		conn.sendAllContacts()
-		go conn.maybePromptRecovery()
+		go func() {
+			conn.sendSecurityStatus()
+			conn.maybePromptRecovery()
+		}()
 	}
 
 	conn.saveState(false)

@@ -33,6 +33,9 @@ package main
 // extern void MxUpdatePinNotify(int p_ConnId, char* p_ChatId, int p_IsPinned, long long p_TimePinned);
 // extern void MxCreateChatNotify(int p_ConnId, char* p_ChatId, int p_Success);
 // extern void MxRecoveryPrompt(int p_ConnId);
+// extern void MxRecoveryPromptNow(int p_ConnId);
+// extern void MxSecurityStatus(int p_ConnId, int p_Verified);
+// extern void MxVerificationNotify(int p_ConnId, char* p_TxnId, char* p_State, char* p_OtherDevice, char* p_Emojis, char* p_Reason);
 // extern void MxReportError(int p_ConnId, char* p_Message);
 // extern void MxSetStatus(int p_ConnId, int p_Flags);
 // extern void MxClearStatus(int p_ConnId, int p_Flags);
@@ -144,6 +147,24 @@ func CMxNeedsRecovery(connId int) int {
 //export CMxRecover
 func CMxRecover(connId int, key *C.char) *C.char {
 	return C.CString(MxRecover(connId, C.GoString(key)))
+}
+
+//export CMxVerify
+func CMxVerify(connId int, action *C.char, txnId *C.char) *C.char {
+	return C.CString(MxVerify(connId, C.GoString(action), C.GoString(txnId)))
+}
+
+//export CMxPromptRecoveryNow
+func CMxPromptRecoveryNow(connId int) {
+	// the prompt waits for the user: not on the caller's thread
+	go C.MxRecoveryPromptNow(C.int(connId))
+}
+
+//export CMxSendSecurityStatus
+func CMxSendSecurityStatus(connId int) {
+	if conn := GetConn(connId); conn != nil {
+		go conn.sendSecurityStatus()
+	}
 }
 
 //export CMxGetChats
@@ -364,6 +385,15 @@ func CMxCreateChatNotify(connId int, chatId string, success int) {
 
 func CMxRecoveryPrompt(connId int) {
 	C.MxRecoveryPrompt(C.int(connId))
+}
+
+func CMxSecurityStatus(connId int, verified bool) {
+	C.MxSecurityStatus(C.int(connId), C.int(BoolToInt(verified)))
+}
+
+func CMxVerificationNotify(connId int, txnId string, state string, otherDevice string, emojis string, reason string) {
+	C.MxVerificationNotify(C.int(connId), C.CString(txnId), C.CString(state), C.CString(otherDevice), C.CString(emojis),
+		C.CString(reason))
 }
 
 func CMxReportError(connId int, message string) {

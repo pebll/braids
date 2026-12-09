@@ -48,6 +48,9 @@ public:
   void SetStatus(int p_Flags);
   void ClearStatus(int p_Flags);
   void RecoveryPrompt();
+  void RecoveryPromptNow();
+  void SendSecurityStatus(bool p_Verified);
+  void SendSecurityStatus();
   void ReportError(const std::string& p_Message);
 
   void AddContactInfo(const ContactInfo& p_ContactInfo);
@@ -68,7 +71,7 @@ private:
   void CleanupConfig();
   void CallMessageHandler(std::shared_ptr<ServiceMessage> p_ServiceMessage);
   void PerformRequest(std::shared_ptr<RequestMessage> p_RequestMessage);
-  bool RunRecoveryPrompt(bool p_IsSetup);
+  bool RunRecoveryPrompt(bool p_IsSetup, bool p_Force = false);
   std::string SsoLogin(const std::string& p_Homeserver);
 
 private:
@@ -92,6 +95,7 @@ private:
   std::vector<ContactInfo> m_ContactInfos;
   std::map<std::string, std::vector<ChatMessage>> m_BatchMessages;
   std::mutex m_RecoveryMutex;
+  bool m_Verified = false; // last status from mxchat go (DeviceSecurityNotify)
 
   static std::mutex s_ConnIdMapMutex;
   static std::map<int, MxChat*> s_ConnIdMap;
@@ -128,6 +132,10 @@ void MxUpdateMuteNotify(int p_ConnId, char* p_ChatId, int p_IsMuted);
 void MxUpdatePinNotify(int p_ConnId, char* p_ChatId, int p_IsPinned, long long p_TimePinned);
 void MxCreateChatNotify(int p_ConnId, char* p_ChatId, int p_Success);
 void MxRecoveryPrompt(int p_ConnId);
+void MxRecoveryPromptNow(int p_ConnId);
+void MxSecurityStatus(int p_ConnId, int p_Verified);
+void MxVerificationNotify(int p_ConnId, char* p_TxnId, char* p_State, char* p_OtherDevice, char* p_Emojis,
+                          char* p_Reason);
 void MxReportError(int p_ConnId, char* p_Message);
 void MxSetStatus(int p_ConnId, int p_Flags);
 void MxClearStatus(int p_ConnId, int p_Flags);

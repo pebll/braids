@@ -9,10 +9,11 @@
   groups, quote, attachment, reactions, hover actions.
 -->
 <script lang="ts">
-  import { Check, CheckCheck, CircleCheck, Clock, Copy, Download, FileText, Forward, Image, LoaderCircle, Pencil, Pin, PinOff, Play, Reply, ReplyAll, RotateCw, SmilePlus, Trash2, TriangleAlert } from '@lucide/svelte';
+  import { Check, CheckCheck, CircleCheck, Clock, Copy, Download, FileText, Forward, Image, LoaderCircle, Lock, Pencil, Pin, PinOff, Play, Reply, ReplyAll, RotateCw, SmilePlus, Trash2, TriangleAlert } from '@lucide/svelte';
   import { copyText, openLink, personMenu, replyPrivately, toggleSelect } from '../lib/actions';
   import * as api from '../lib/api';
   import { mediaSrc } from '../lib/media';
+  import { openHelp } from '../lib/help';
   import { firstLink, isOnlyEmoji, renderText, senderColor, timeOfDay } from '../lib/format';
   import { settings } from '../lib/settings.svelte';
   import { chatKey, fileMime, fileReady, galleryItems, store } from '../lib/store.svelte';
@@ -69,7 +70,10 @@
   let videoFailed = $state(false); // no preview: shown as a file to open externally
   const ready = $derived(fileReady(m.file));
   const emojiOnly = $derived(!m.file && !m.quoted && !m.isDeleted && isOnlyEmoji(m.text));
-  const showText = $derived(!!m.text && !(isSticker && stickerEmoji));
+  // Matrix placeholders of encrypted messages without their keys (mxchat
+  // utdText, utdFinalText)
+  const locked = $derived(m.text === '🔒 waiting for keys' ? 'waiting' : m.text === "🔒 can't be unlocked" ? 'final' : '');
+  const showText = $derived(!!m.text && !(isSticker && stickerEmoji) && !locked);
   const previewUrl = $derived(settings.linkPreviews && !m.isDeleted && !m.file && !m.pending ? firstLink(m.text) : '');
   const html = $derived(m.isDeleted ? '' : renderText(m.text, m.mentions, account.selfId));
   const reactions = $derived(Object.entries(m.reactions.counts).filter(([, n]) => n > 0));
@@ -389,6 +393,18 @@
         <span class="text deleted-text">Message deleted</span>
       {:else if m.poll}
         <PollCard {m} />
+      {:else if locked}
+        <span class="text locked" class:final={locked === 'final'}>
+          <span class="locked-title"><Lock size={14} />{locked === 'final' ? 'This message can’t be unlocked' : 'Encrypted — waiting for the key'}</span>
+          <span class="locked-why">
+            {#if locked === 'final'}
+              Its key never reached braids: it was sent before this device signed in, and neither your key backup nor your other devices have it.
+            {:else}
+              It unlocks when your key backup or one of your other devices sends the key. Verifying this device helps.
+            {/if}
+            <button class="link-btn" onclick={() => openHelp('locked-messages')}>Learn more</button>
+          </span>
+        </span>
       {:else if showText}
         <!-- eslint-disable-next-line svelte/no-at-html-tags: renderText escapes all input -->
         <span class="text msg-text" onclick={onTextClick} role="presentation">{@html html}</span>
@@ -550,4 +566,8 @@
   .not-sent { display: flex; align-items: center; gap: 6px; justify-content: flex-end; font-size: 12px; color: var(--danger); margin-top: 3px; }
   .link-btn { border: 0; background: none; padding: 0 2px; color: var(--accent); font-size: 12px; font-weight: 600; cursor: pointer; font-family: inherit; }
   .link-btn:hover { text-decoration: underline; }
+  .locked { display: flex; flex-direction: column; gap: 2px; }
+  .locked-title { display: flex; align-items: center; gap: 6px; font-style: italic; color: var(--text-2); }
+  .locked-why { font-size: 12px; line-height: 16px; color: var(--text-muted); max-width: 340px; }
+  .locked-why .link-btn { font-size: 12px; }
 </style>
