@@ -69,7 +69,7 @@ bool WmChat::HasFeature(ProtocolFeature p_ProtocolFeature) const
     FeaturePinChat |
     FeatureArchiveChat |
     FeaturePresenceRequiresOnline |
-    FeatureAvatars | FeatureDescriptions | FeatureJoinChat | FeatureCreateGroup | FeaturePolls |
+    FeatureAvatars | FeatureDescriptions | FeatureSetDescription | FeatureJoinChat | FeatureCreateGroup | FeaturePolls |
     FeatureReplyPrivately;
   return (p_ProtocolFeature & customFeatures);
 }
@@ -730,6 +730,15 @@ void WmChat::PerformRequest(std::shared_ptr<RequestMessage> p_RequestMessage)
       }
       break;
 
+    case SetDescriptionRequestType:
+      {
+        std::shared_ptr<SetDescriptionRequest> setDescriptionRequest =
+          std::static_pointer_cast<SetDescriptionRequest>(p_RequestMessage);
+        CWmSetDescription(m_ConnId, const_cast<char*>(setDescriptionRequest->chatId.c_str()),
+                          const_cast<char*>(setDescriptionRequest->description.c_str()));
+      }
+      break;
+
     case JoinChatRequestType:
       {
         std::shared_ptr<JoinChatRequest> joinChatRequest = std::static_pointer_cast<JoinChatRequest>(p_RequestMessage);
@@ -1002,6 +1011,27 @@ void WmJoinChatNotify(int p_ConnId, char* p_Link, int p_Success, char* p_ChatId,
   free(p_Error);
 }
 
+void WmSetDescriptionNotify(int p_ConnId, char* p_ChatId, char* p_Description, int p_Success, char* p_Error)
+{
+  WmChat* instance = WmChat::GetInstance(p_ConnId);
+  if (instance != nullptr)
+  {
+    std::shared_ptr<SetDescriptionNotify> notify = std::make_shared<SetDescriptionNotify>(instance->GetProfileId());
+    notify->chatId = std::string(p_ChatId);
+    notify->description = std::string(p_Description);
+    notify->success = (p_Success != 0);
+    notify->error = std::string(p_Error);
+
+    std::shared_ptr<DeferNotifyRequest> deferNotifyRequest = std::make_shared<DeferNotifyRequest>();
+    deferNotifyRequest->serviceMessage = notify;
+    instance->SendRequest(deferNotifyRequest);
+  }
+
+  free(p_ChatId);
+  free(p_Description);
+  free(p_Error);
+}
+
 void WmCreateGroupNotify(int p_ConnId, char* p_Name, int p_Success, char* p_ChatId, char* p_Error)
 {
   WmChat* instance = WmChat::GetInstance(p_ConnId);
@@ -1169,6 +1199,26 @@ void WmNewPollNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, char* p_VoterI
   free(p_MsgId);
   free(p_VoterId);
   free(p_OptionIdsJson);
+}
+
+void WmPollAddOptionNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, char* p_OptionJson)
+{
+  WmChat* instance = WmChat::GetInstance(p_ConnId);
+  if (instance != nullptr)
+  {
+    std::shared_ptr<NewPollNotify> notify = std::make_shared<NewPollNotify>(instance->GetProfileId());
+    notify->chatId = std::string(p_ChatId);
+    notify->msgId = std::string(p_MsgId);
+    notify->addOption = std::string(p_OptionJson);
+
+    std::shared_ptr<DeferNotifyRequest> deferNotifyRequest = std::make_shared<DeferNotifyRequest>();
+    deferNotifyRequest->serviceMessage = notify;
+    instance->SendRequest(deferNotifyRequest);
+  }
+
+  free(p_ChatId);
+  free(p_MsgId);
+  free(p_OptionJson);
 }
 
 void WmNewStatusNotify(int p_ConnId, char* p_UserId, int p_IsOnline, int p_TimeSeen)

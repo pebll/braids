@@ -72,6 +72,27 @@ func TestMentionsToMarkdown(t *testing.T) {
 	}
 }
 
+func TestInternalToMarkdown(t *testing.T) {
+	cases := map[string]string{
+		"*bold* and _italic_":       "**bold** and _italic_",
+		"*a* *b*, ~gone~.":          "**a** **b**, ~~gone~~.",
+		"keep `*code*` and 2*3*4":   "keep `*code*` and 2*3*4",
+		"```\n*block*\n``` *after*": "```\n*block*\n``` **after**",
+		"a * b * c":                 "a * b * c",
+	}
+	for in, want := range cases {
+		if got := internalToMarkdown(in); got != want {
+			t.Errorf("internalToMarkdown(%q) = %q, want %q", in, got, want)
+		}
+	}
+
+	rendered := format.RenderMarkdown(internalToMarkdown("*bold* _italic_"), true, false)
+	if !strings.Contains(rendered.FormattedBody, "<strong>bold</strong>") ||
+		!strings.Contains(rendered.FormattedBody, "<em>italic</em>") {
+		t.Errorf("unexpected html %q", rendered.FormattedBody)
+	}
+}
+
 func TestMentionsToMarkdownEmpty(t *testing.T) {
 	text, userIDs := mentionsToMarkdown("plain text", "")
 	if text != "plain text" || len(userIDs) != 0 {
@@ -83,7 +104,7 @@ func TestHTMLParserPills(t *testing.T) {
 	html := `Hi <a href="https://matrix.to/#/@alice:localhost">Alice Liddell</a> and ` +
 		`<a href="https://matrix.to/#/@carol:localhost">carol</a>, <del>old</del> <code>x</code> <strong>b</strong>`
 	got, _ := format.HTMLToMarkdownFull(htmlParser, html)
-	want := "Hi @[Alice Liddell] and @carol, ~~old~~ `x` **b**"
+	want := "Hi @[Alice Liddell] and @carol, ~old~ `x` *b*"
 	if got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}

@@ -80,7 +80,7 @@ bool MxChat::HasFeature(ProtocolFeature p_ProtocolFeature) const
     FeatureAutoGetContactsOnLogin |
     FeaturePinChat |
     FeatureAvatars | FeatureDescriptions | FeatureJoinChat | FeatureCreateGroup | FeaturePolls | FeatureEditMembers |
-    FeatureDeviceSecurity;
+    FeatureDeviceSecurity | FeatureSetDescription;
   return (p_ProtocolFeature & customFeatures);
 }
 
@@ -756,6 +756,15 @@ void MxChat::PerformRequest(std::shared_ptr<RequestMessage> p_RequestMessage)
         const std::string userIds = StrUtil::Join(createGroupRequest->userIds, "\n");
         CMxCreateGroup(m_ConnId, const_cast<char*>(createGroupRequest->name.c_str()),
                        const_cast<char*>(userIds.c_str()));
+      }
+      break;
+
+    case SetDescriptionRequestType:
+      {
+        std::shared_ptr<SetDescriptionRequest> setDescriptionRequest =
+          std::static_pointer_cast<SetDescriptionRequest>(p_RequestMessage);
+        CMxSetDescription(m_ConnId, const_cast<char*>(setDescriptionRequest->chatId.c_str()),
+                          const_cast<char*>(setDescriptionRequest->description.c_str()));
       }
       break;
 
@@ -1491,6 +1500,24 @@ void MxEditMembersNotify(int p_ConnId, char* p_ChatId, char* p_UserIds, int p_Re
 
   free(p_ChatId);
   free(p_UserIds);
+  free(p_Error);
+}
+
+void MxSetDescriptionNotify(int p_ConnId, char* p_ChatId, char* p_Description, int p_Success, char* p_Error)
+{
+  MxChat* instance = MxChat::GetInstance(p_ConnId);
+  if (instance != nullptr)
+  {
+    std::shared_ptr<SetDescriptionNotify> notify = std::make_shared<SetDescriptionNotify>(instance->GetProfileId());
+    notify->chatId = std::string(p_ChatId);
+    notify->description = std::string(p_Description);
+    notify->success = (p_Success != 0);
+    notify->error = std::string(p_Error);
+    DeferNotify(instance, notify);
+  }
+
+  free(p_ChatId);
+  free(p_Description);
   free(p_Error);
 }
 

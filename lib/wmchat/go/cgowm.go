@@ -15,8 +15,10 @@ package main
 // extern void WmNewGroupMembersNotify(int p_ConnId, char* p_ChatId, char* p_MembersJson);
 // extern void WmNewPollMessageNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, char* p_SenderId, int p_FromMe, int p_TimeSent, int p_IsRead, char* p_Poll);
 // extern void WmNewPollNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, char* p_VoterId, char* p_OptionIdsJson, int p_Closed);
+// extern void WmPollAddOptionNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, char* p_OptionJson);
 // extern void WmNewAvatarNotify(int p_ConnId, char* p_Id, char* p_FilePath, int p_Full);
 // extern void WmNewDescriptionNotify(int p_ConnId, char* p_Id, char* p_Description);
+// extern void WmSetDescriptionNotify(int p_ConnId, char* p_ChatId, char* p_Description, int p_Success, char* p_Error);
 // extern void WmJoinChatNotify(int p_ConnId, char* p_Link, int p_Success, char* p_ChatId, char* p_Error);
 // extern void WmCreateGroupNotify(int p_ConnId, char* p_Name, int p_Success, char* p_ChatId, char* p_Error);
 // extern void WmNewMessagesNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, char* p_SenderId, char* p_Text, int p_FromMe, char* p_QuotedId, char* p_QuotedText, char* p_QuotedSender, char* p_QuotedChatId, char* p_FileId, char* p_FilePath, int p_FileStatus, int p_TimeSent, int p_IsRead, int p_IsEdited);
@@ -134,6 +136,11 @@ func CWmGetDescription(connId int, id *C.char) int {
 	return WmGetDescription(connId, C.GoString(id))
 }
 
+//export CWmSetDescription
+func CWmSetDescription(connId int, chatId *C.char, description *C.char) int {
+	return WmSetDescription(connId, C.GoString(chatId), C.GoString(description))
+}
+
 //export CWmGetContacts
 func CWmGetContacts(connId int) int {
 	return WmGetContacts(connId)
@@ -205,6 +212,10 @@ func CWmNewPollNotify(connId int, chatId string, msgId string, voterId string, o
 	C.WmNewPollNotify(C.int(connId), C.CString(chatId), C.CString(msgId), C.CString(voterId), C.CString(optionIdsJson), C.int(closed))
 }
 
+func CWmPollAddOptionNotify(connId int, chatId string, msgId string, optionJson string) {
+	C.WmPollAddOptionNotify(C.int(connId), C.CString(chatId), C.CString(msgId), C.CString(optionJson))
+}
+
 func CWmNewAvatarNotify(connId int, avatarId string, filePath string, full bool) {
 	fullInt := 0
 	if full {
@@ -223,6 +234,10 @@ func CWmCreateGroupNotify(connId int, name string, success bool, chatId string, 
 
 func CWmNewDescriptionNotify(connId int, id string, description string) {
 	C.WmNewDescriptionNotify(C.int(connId), C.CString(id), C.CString(description))
+}
+
+func CWmSetDescriptionNotify(connId int, chatId string, description string, success bool, errText string) {
+	C.WmSetDescriptionNotify(C.int(connId), C.CString(chatId), C.CString(description), C.int(BoolToInt(success)), C.CString(errText))
 }
 
 func CWmNewGroupMembersNotify(connId int, chatId string, membersJson string) {

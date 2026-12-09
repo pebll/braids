@@ -6,6 +6,27 @@ release workflow publishes the section of a version as its release notes.
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-09
+
+### New
+- Bold and italic: type `**bold**` and `*italic*` in the message field;
+  braids sends them in each messenger's own format and shows received bold
+  and italic text formatted, Matrix included. Settings → General → Bold and
+  italic switches to WhatsApp style (`*bold*` `_italic_`), Telegram style
+  (`**bold**` `__italic__`) or your own markers. (#75)
+- Change a group's description from the group info (WhatsApp, Telegram,
+  Matrix; where you are allowed to). (#72)
+
+### Fixed
+- WhatsApp: an option added to a poll later now shows up in braids, with
+  its votes. (#70, #73)
+- A message unpinned on another device (WhatsApp and others) no longer
+  stays in the pinned bar while the chat is open. (#74)
+- Opening a chat sometimes stopped above the newest message when pictures
+  or link previews loaded at the same time. (#76)
+
+## [0.4.0] - 2026-12-09
+
 ### New
 - Matrix: verify braids with another signed-in device by comparing emojis,
   started in Settings → Accounts or on the other device (Element). Older

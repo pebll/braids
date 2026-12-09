@@ -9,7 +9,7 @@
   A 300 px column at >= 1280 px, an overlay sheet below.
 -->
 <script lang="ts">
-  import { Archive, ArchiveRestore, Bell, BellOff, ChevronDown, ChevronUp, Images, LogOut, Search, Star, StarOff, Trash2, UserMinus, UserPlus, X } from '@lucide/svelte';
+  import { Archive, ArchiveRestore, Bell, BellOff, ChevronDown, ChevronUp, Images, LogOut, Pencil, Search, Star, StarOff, Trash2, UserMinus, UserPlus, X } from '@lucide/svelte';
   import { openLink, personMenu, viewPicture } from '../lib/actions';
   import * as api from '../lib/api';
   import { linkify } from '../lib/format';
@@ -49,13 +49,57 @@
   const description = $derived(chat ? store.description(accountId, chatId).trim() : '');
   const longDescription = $derived(description.length > 220 || description.split('\n').length > 4);
   let descriptionOpen = $state(false);
+  // a group's description, edited in place where the messenger allows it
+  const canEditDescription = $derived(!!chat?.isGroup && !!account?.capabilities.setDescription);
+  let editingDescription = $state(false);
+  let descriptionDraft = $state('');
+  let savingDescription = $state(false);
   const MEMBERS_SHOWN = 5;
   let membersOpen = $state(false);
   $effect(() => {
     void chatId;
     descriptionOpen = false;
     membersOpen = false;
+    editingDescription = false;
   });
+
+  function editDescription() {
+    descriptionDraft = description;
+    editingDescription = true;
+  }
+
+  async function saveDescription() {
+    if (savingDescription) return;
+    if (descriptionDraft.trim() === description) {
+      editingDescription = false;
+      return;
+    }
+    savingDescription = true;
+    try {
+      await store.setDescription(accountId, chatId, descriptionDraft);
+      editingDescription = false;
+      store.toast('Description changed');
+    } catch (e) {
+      store.toastError(e);
+    } finally {
+      savingDescription = false;
+    }
+  }
+
+  function onDescriptionKey(e: KeyboardEvent) {
+    if (e.key === 'Escape') {
+      e.stopPropagation();
+      editingDescription = false;
+    } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      saveDescription();
+    }
+  }
+
+  function focusDraft(el: HTMLTextAreaElement) {
+    el.focus();
+    el.setSelectionRange(el.value.length, el.value.length);
+  }
 
   function onDescriptionClick(e: MouseEvent) {
     const a = (e.target as HTMLElement).closest('a[data-link]') as HTMLAnchorElement | null;
@@ -123,15 +167,29 @@
         {#if !chat.isGroup}<div class="sub mono">{chat.id}</div>{/if}
       </div>
 
-      {#if description}
+      {#if editingDescription}
         <div class="description">
-          <div class="desc-label">{chat.isGroup ? 'Description' : 'About'}</div>
+          <div class="desc-label">Description</div>
+          <textarea class="desc-edit" rows="4" maxlength="2048" placeholder="What the group is about" aria-label="Group description"
+            bind:value={descriptionDraft} onkeydown={onDescriptionKey} disabled={savingDescription} use:focusDraft></textarea>
+          <div class="desc-buttons">
+            <button class="btn ghost" onclick={() => (editingDescription = false)} disabled={savingDescription}>Cancel</button>
+            <button class="btn primary" onclick={saveDescription} disabled={savingDescription}>{savingDescription ? 'Saving…' : 'Save'}</button>
+          </div>
+        </div>
+      {:else if description}
+        <div class="description">
+          <div class="desc-label">{chat.isGroup ? 'Description' : 'About'}
+            {#if canEditDescription}<button class="desc-edit-btn" aria-label="Edit description" title="Edit description" onclick={editDescription}><Pencil size={13} /></button>{/if}
+          </div>
           <!-- eslint-disable-next-line svelte/no-at-html-tags: linkify escapes all input -->
           <p class:clamped={longDescription && !descriptionOpen} onclick={onDescriptionClick} role="presentation">{@html linkify(description)}</p>
           {#if longDescription}
             <button class="more" onclick={() => (descriptionOpen = !descriptionOpen)}>{descriptionOpen ? 'Show less' : 'Show more'}</button>
           {/if}
         </div>
+      {:else if canEditDescription}
+        <button class="more add-desc" onclick={editDescription}><Pencil size={13} />Add a description</button>
       {/if}
 
       <div class="actions">
@@ -212,7 +270,16 @@
   .sub { font-size: 12px; color: var(--text-muted); display: flex; align-items: center; gap: 6px; justify-content: center; flex-wrap: wrap; }
   .sub.mono { font-family: var(--mono); font-size: 11px; overflow-wrap: anywhere; }
   .description { display: flex; flex-direction: column; gap: 4px; }
-  .desc-label { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); }
+  .desc-label { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); display: flex; align-items: center; gap: 6px; }
+  .desc-edit-btn { border: 0; background: none; padding: 2px; border-radius: 4px; color: var(--text-muted); display: inline-flex; }
+  .desc-edit-btn:hover { color: var(--accent); background: var(--hover); }
+  .desc-edit {
+    width: 100%; box-sizing: border-box; resize: vertical; min-height: 76px; font: inherit; font-size: 13px; line-height: 19px; color: var(--text);
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 8px 10px;
+  }
+  .desc-edit:focus { outline: none; border-color: var(--accent); }
+  .desc-buttons { display: flex; justify-content: flex-end; gap: 8px; }
+  .add-desc { display: inline-flex; align-items: center; gap: 5px; }
   .description p { margin: 0; font-size: 13px; line-height: 19px; color: var(--text); overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
   .description p.clamped { display: -webkit-box; -webkit-line-clamp: 4; line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
   .description :global(a) { color: var(--accent); }

@@ -58,7 +58,7 @@ Objects
                       "pinChat", "archiveChat", "pinMessage",
                       "limitedReactions", "readReceiptsPerMessage",
                       "avatars", "descriptions", "joinChat", "createGroup", "editMembers", "muteChat",
-                      "polls", "pollsInGroupsOnly"},
+                      "polls", "pollsInGroupsOnly", "setDescription"},
      "options": {"showJoinedMessages"},   (braids' own, `accounts.setOption`)
      "security": {"verified", "askRecovery"} | null}
                   (Matrix: this device is verified (cross-signed); the
@@ -139,7 +139,10 @@ and Matrix in the file name (`x.sticker.webp`, `x.gif.mp4`).
 
 `text` uses the internal markdown-like format (`*bold*`, `_italic_`,
 `~strike~`, `` `code` ``, mentions as `@Name` / `@[Name With Spaces]`);
-protocols convert at their edge.
+protocols convert at their edge (Matrix: to and from Markdown / HTML,
+Telegram: entities, Signal: style ranges, WhatsApp uses it as it is). The
+app converts what is typed in the message field (Markdown `**bold**` and
+`*italic*` by default, a setting) to this format.
 
 **Contact**: `{"id", "name", "phone", "isSelf"}`
 
@@ -171,6 +174,7 @@ Methods
 | `contacts.list` | `accountId` | `[Contact]` |
 | `avatars.get` | `accountId`, `ids` ([user or chat id]) | `{accountId, avatars: {id: path}}` with the known ones (`""`: no picture); the others are fetched once per session and arrive as `avatar.updated` |
 | `avatars.getFull` | `accountId`, `id` | `{accountId, id, path?}`: the full-size picture (picture viewer) when already fetched; else it is fetched and arrives as `avatar.full` |
+| `chats.setDescription` | `accountId`, `chatId` (a group), `description` (`""`: none; surrounding white space is removed; capability `setDescription`) | `{}`, then `description.set` and, on success, `description.updated` |
 | `descriptions.get` | `accountId`, `ids` ([user or chat id]) | `{accountId, descriptions: {id: text}}` (group description or user bio; for a one-to-one chat the other user's) with the known ones (`""`: none); the others are fetched once per session and arrive as `description.updated` |
 | `media.list` | `kind` (`media`: images and videos, stickers not included, `files`, `links`, `pinned`: pinned messages), `accountId`? and `chatId`? (all chats/accounts without), `beforeTime`? (ms, from `nextBefore`), `limit`? (60, max 200) | `{items: [Message] newest first, nextBefore}` (`nextBefore` 0: no more); from the history cache and the loaded messages, `files.download` works for these too |
 | `messages.search` | `text` (case-insensitive for ASCII letters), `accountId`? and `chatId`? (all chats/accounts without), `beforeTime`?, `limit`? (40, max 200) | `{items: [Message] newest first, nextBefore}` like `media.list`; group events are left out |
@@ -220,6 +224,7 @@ Events
 | `contacts.updated` | `{accountId, fullSync, contacts: [Contact]}` |
 | `avatar.updated` | `{accountId, id, path}` (local image file, `""` if none; also sent when a picture changes) |
 | `avatar.full` | `{accountId, id, path}`: answers `avatars.getFull` (the small picture when the protocol has no bigger one, `""` if none) |
+| `description.set` | `{accountId, chatId, success, error}` (after `chats.setDescription`; `error` is a message for the user, e.g. only admins may change it) |
 | `description.updated` | `{accountId, id, description}` (plain text, `""` if none; also sent when it changes) |
 | `members.updated` | `{accountId, chatId, members: [Contact + canRemove], canAdd}` (as `members.get`) |
 | `members.edited` | `{accountId, chatId, userIds, remove, success, error}` (after `members.add` / `members.remove`; `error` is a message for the user) |

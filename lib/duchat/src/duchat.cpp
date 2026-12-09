@@ -29,6 +29,7 @@ using json = nlohmann::json;
 static const std::string s_GroupId = "The Office_0";
 // a second group whose only unread item is a group event (Angela joined)
 static const std::string s_PartyId = "Party Planning_0";
+static std::map<std::string, std::string> s_Descriptions; // group description / bio per id
 
 extern "C" DuChat* CreateDuChat()
 {
@@ -58,7 +59,7 @@ bool DuChat::HasFeature(ProtocolFeature p_ProtocolFeature) const
   static int customFeatures =
     FeatureAutoGetContactsOnLogin | FeatureEditMessagesAnytime | FeatureAvatars | FeatureDescriptions | FeatureJoinChat |
     FeatureCreateGroup | FeaturePinMessage | FeaturePolls | FeatureEditMembers |
-    FeatureDeviceSecurity;
+    FeatureDeviceSecurity | FeatureSetDescription;
   return (p_ProtocolFeature & (customFeatures | (s_ReplyPrivately ? FeatureReplyPrivately : 0)));
 }
 
@@ -684,7 +685,7 @@ void DuChat::PerformRequest(std::shared_ptr<RequestMessage> p_RequestMessage)
 
         // braids tests: "/poll" - Jim asks, then votes (the vote first, as in
         // a history sync); "/vote <option>" - Pam votes in the last poll;
-        // "/endpoll" - the last poll ends
+        // "/endpoll" - the last poll ends; "/addoption <text>" - see below
         auto lastPoll = [&]() -> std::string
         {
           for (const auto& message : s_Messages[chatId])
@@ -729,6 +730,14 @@ void DuChat::PerformRequest(std::shared_ptr<RequestMessage> p_RequestMessage)
           vote->voterId = "Pam_0";
           vote->optionIds = { chatMessage.text.substr(6) };
           m_MessageHandler(vote);
+        }
+        else if (StrUtil::StartsWith(chatMessage.text, "/addoption ") && !lastPoll().empty())
+        {
+          // "/addoption <text>" - an option is added to the last poll (WhatsApp)
+          std::shared_ptr<NewPollNotify> add = pollNotify(lastPoll());
+          const std::string text = chatMessage.text.substr(11);
+          add->addOption = json{ { "id", "add_" + text }, { "text", text } }.dump();
+          m_MessageHandler(add);
         }
         else if ((chatMessage.text == "/endpoll") && !lastPoll().empty())
         {
@@ -784,6 +793,25 @@ void DuChat::PerformRequest(std::shared_ptr<RequestMessage> p_RequestMessage)
           chatInfo.lastMessageTime = joined.timeSent;
           chats->chatInfos = { chatInfo };
           m_MessageHandler(chats);
+        }
+
+        // braids tests: "/pinoldest <chatId>", "/unpinoldest <chatId>" - the
+        // oldest message there is pinned / unpinned on another device
+        if (StrUtil::StartsWith(chatMessage.text, "/pinoldest ") ||
+            StrUtil::StartsWith(chatMessage.text, "/unpinoldest "))
+        {
+          const bool isPinned = StrUtil::StartsWith(chatMessage.text, "/pinoldest ");
+          const std::string pinChatId = chatMessage.text.substr(isPinned ? 11 : 13);
+          std::vector<ChatMessage>& pinMessages = s_Messages[pinChatId];
+          if (!pinMessages.empty())
+          {
+            pinMessages.back().isPinned = isPinned;
+            std::shared_ptr<NewMessageIsPinnedNotify> notify = std::make_shared<NewMessageIsPinnedNotify>(m_ProfileId);
+            notify->chatId = pinChatId;
+            notify->msgId = pinMessages.back().id;
+            notify->isPinned = isPinned;
+            m_MessageHandler(notify);
+          }
         }
 
         // braids tests: "/ping <chatId>" - Jim writes "ping" in that chat. The
@@ -1175,10 +1203,13 @@ void DuChat::PerformRequest(std::shared_ptr<RequestMessage> p_RequestMessage)
         // demo description for the group and a bio, none for the others
         std::shared_ptr<GetDescriptionRequest> getDescriptionRequest =
           std::static_pointer_cast<GetDescriptionRequest>(p_RequestMessage);
-        static const std::map<std::string, std::string> s_Descriptions = {
-          { s_GroupId, "Dunder Mifflin Scranton.\nPaper sales and everything else: https://example.com/dundermifflin" },
-          { "Michael_0", "World's best boss" },
-        };
+        if (s_Descriptions.empty())
+        {
+          s_Descriptions = {
+            { s_GroupId, "Dunder Mifflin Scranton.\nPaper sales and everything else: https://example.com/dundermifflin" },
+            { "Michael_0", "World's best boss" },
+          };
+        }
 
         std::shared_ptr<NewDescriptionNotify> newDescriptionNotify =
           std::make_shared<NewDescriptionNotify>(m_ProfileId);
@@ -1190,6 +1221,29 @@ void DuChat::PerformRequest(std::shared_ptr<RequestMessage> p_RequestMessage)
         }
 
         m_MessageHandler(newDescriptionNotify);
+      }
+      break;
+
+    case SetDescriptionRequestType:
+      {
+        // any group; a description with "fail" in it is refused (tests)
+        std::shared_ptr<SetDescriptionRequest> setDescriptionRequest =
+          std::static_pointer_cast<SetDescriptionRequest>(p_RequestMessage);
+        std::shared_ptr<SetDescriptionNotify> setDescriptionNotify =
+          std::make_shared<SetDescriptionNotify>(m_ProfileId);
+        setDescriptionNotify->chatId = setDescriptionRequest->chatId;
+        setDescriptionNotify->description = setDescriptionRequest->description;
+        setDescriptionNotify->success = (setDescriptionRequest->description.find("fail") == std::string::npos);
+        if (setDescriptionNotify->success)
+        {
+          s_Descriptions[setDescriptionRequest->chatId] = setDescriptionRequest->description;
+        }
+        else
+        {
+          setDescriptionNotify->error = "Only admins can change the description.";
+        }
+
+        m_MessageHandler(setDescriptionNotify);
       }
       break;
 
