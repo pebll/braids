@@ -6,6 +6,10 @@ release workflow publishes the section of a version as its release notes.
 
 ## [Unreleased]
 
+### Fixed
+- A Signal login that hangs no longer keeps the other accounts at
+  "connecting": each account now connects on its own.
+
 ## [0.4.1] - 2026-12-09
 
 ### New
