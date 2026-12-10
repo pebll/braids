@@ -7,6 +7,7 @@
 
 #pragma once
 
+#include <atomic>
 #include <condition_variable>
 #include <deque>
 #include <map>
@@ -97,6 +98,8 @@ private:
   int m_SignalmeowDate = 0;
   int m_ProfileDirVersion = 0;
   bool m_WasOnline = false;
+  // set once Login()'s first CSgLogin returned; reconnects wait for it
+  std::atomic<bool> m_LoginDone{ false };
   bool m_IsSetup = false;
 
   mutable std::mutex m_Mutex;

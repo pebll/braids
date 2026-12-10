@@ -658,15 +658,16 @@ void Core::LoadAccounts()
     loginProtocols.push_back(protocol);
   }
 
-  // login may block (network), so do it outside the loop
-  RunBackground([loginProtocols]()
+  // login may block (network), so do it outside the loop, one thread per
+  // account: a login that hangs must not hold up the others
+  for (auto& protocol : loginProtocols)
   {
-    for (auto& protocol : loginProtocols)
+    RunBackground([protocol]()
     {
       LOG_INFO("login %s", protocol->GetProfileId().c_str());
       protocol->Login();
-    }
-  });
+    });
+  }
 }
 
 void Core::AddAccount(const std::string& p_ProtocolName, const Reply& p_Reply)

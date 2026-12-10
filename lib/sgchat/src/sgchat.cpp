@@ -257,6 +257,7 @@ bool SgChat::Login()
     m_Thread = std::thread(&SgChat::Process, this);
 
     rv = CSgLogin(m_ConnId);
+    m_LoginDone = true;
 
     {
       std::shared_ptr<ConnectNotify> connectNotify = std::make_shared<ConnectNotify>(m_ProfileId);
@@ -680,6 +681,13 @@ void SgChat::PerformRequest(std::shared_ptr<RequestMessage> p_RequestMessage)
     case ReconnectRequestType:
     case ReinitRequestType:
       {
+        if ((p_RequestMessage->GetMessageType() == ReconnectRequestType) && !m_LoginDone)
+        {
+          // a reinit now would pull the connection from under the running login
+          LOG_DEBUG("reconnect skipped, login in progress");
+          break;
+        }
+
         LOG_DEBUG("reinit");
 
         CSgLogout(m_ConnId);
