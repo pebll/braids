@@ -94,7 +94,8 @@ Unencrypted rooms
 - [x] Typing notifications received; read receipts sent
 - [x] History backfill from empty cache, paging to start of room
 - [x] Invite shown as chat; removed info message after accept elsewhere
-- [x] Mute via push rule reflected; pin (favourite tag) sent
+- [x] Mute (push rule), archive (low-priority tag), pin (favourite tag),
+      marked as unread and pinned messages, both ways
 - [x] Open chat with user creates encrypted DM (is_direct)
 - [x] Presence shown for DM partner
 

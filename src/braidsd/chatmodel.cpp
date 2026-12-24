@@ -371,6 +371,18 @@ void ChatModel::LoadAccountState(const std::string& p_AccountId)
     }
   }
 
+  if (state.contains("pinnedUntil") && state["pinnedUntil"].is_array())
+  {
+    for (const auto& pin : state["pinnedUntil"])
+    {
+      if (pin.is_array() && (pin.size() == 3) && pin[0].is_string() && pin[1].is_string() && pin[2].is_number_integer())
+      {
+        account.pinnedUntil[std::make_pair(pin[0].get<std::string>(), pin[1].get<std::string>())] =
+          pin[2].get<int64_t>();
+      }
+    }
+  }
+
   account.showJoined = state.value("showJoined", false);
   if (state.contains("hidden") && state["hidden"].is_array())
   {
@@ -411,8 +423,14 @@ void ChatModel::SaveAccountState(const std::string& p_AccountId)
     hidden.push_back(chatId);
   }
 
+  json pinnedUntil = json::array();
+  for (const auto& pin : m_Accounts[p_AccountId].pinnedUntil)
+  {
+    pinnedUntil.push_back(json::array({ pin.first.first, pin.first.second, pin.second }));
+  }
+
   const json state = json{ { "muted", muted }, { "unread", unread }, { "showJoined", m_Accounts[p_AccountId].showJoined },
-                           { "hidden", hidden } };
+                           { "hidden", hidden }, { "pinnedUntil", pinnedUntil } };
   FileUtil::WriteFile(path + ".tmp", state.dump(2));
   FileUtil::Move(path + ".tmp", path);
 }
@@ -696,6 +714,47 @@ bool ChatModel::IsMuted(const AccountState& p_Account, const ChatInfo& p_ChatInf
   return (it != p_Account.muted.end()) ? it->second : p_ChatInfo.isMuted;
 }
 
+void ChatModel::UpdatePinned(const std::string& p_AccountId, const std::string& p_ChatId, const std::string& p_MsgId,
+                             bool p_IsPinned)
+{
+  auto& messages = m_Accounts[p_AccountId].chats[p_ChatId].messages;
+  auto mit = messages.find(p_MsgId);
+  if (mit != messages.end())
+  {
+    mit->second.isPinned = p_IsPinned;
+    Emit("message.updated", MessageToJson(p_AccountId, p_ChatId, mit->second));
+    return;
+  }
+
+  // an older message (pins often are): from the cache, so the app's
+  // pinned bar learns of the change too (#74)
+  std::vector<ChatMessage> cached;
+  if (MessageCache::GetOneMessage(p_AccountId, p_ChatId, p_MsgId, cached) && !cached.empty())
+  {
+    cached.front().isPinned = p_IsPinned;
+    Emit("message.updated", MessageToJson(p_AccountId, p_ChatId, cached.front()));
+  }
+}
+
+void ChatModel::OnMessagePinned(const std::string& p_AccountId, const std::string& p_ChatId,
+                                const std::string& p_MsgId, bool p_IsPinned, int64_t p_PinnedUntil)
+{
+  AccountState& account = m_Accounts[p_AccountId];
+  const auto key = std::make_pair(p_ChatId, p_MsgId);
+  if (p_IsPinned && (p_PinnedUntil > 0))
+  {
+    // also one that ended already (it came in late): ended by the next timer
+    account.pinnedUntil[key] = p_PinnedUntil;
+    SaveAccountState(p_AccountId);
+  }
+  else if (account.pinnedUntil.erase(key) > 0)
+  {
+    SaveAccountState(p_AccountId);
+  }
+
+  UpdatePinned(p_AccountId, p_ChatId, p_MsgId, p_IsPinned);
+}
+
 void ChatModel::RemoveAccount(const std::string& p_AccountId)
 {
   m_Accounts.erase(p_AccountId);
@@ -932,26 +991,17 @@ void ChatModel::OnServiceMessage(std::shared_ptr<ServiceMessage> p_ServiceMessag
       {
         std::shared_ptr<NewMessageIsPinnedNotify> newMessageIsPinnedNotify =
           std::static_pointer_cast<NewMessageIsPinnedNotify>(p_ServiceMessage);
-        const std::string& chatId = newMessageIsPinnedNotify->chatId;
-        auto& messages = account.chats[chatId].messages;
-        auto mit = messages.find(newMessageIsPinnedNotify->msgId);
-        if (mit != messages.end())
-        {
-          mit->second.isPinned = newMessageIsPinnedNotify->isPinned;
-          Emit("message.updated", MessageToJson(accountId, chatId, mit->second));
-        }
-        else
-        {
-          // an older message (pins often are): from the cache, so the app's
-          // pinned bar learns of the change too (#74)
-          std::vector<ChatMessage> cached;
-          if (MessageCache::GetOneMessage(accountId, chatId, newMessageIsPinnedNotify->msgId, cached) &&
-              !cached.empty())
-          {
-            cached.front().isPinned = newMessageIsPinnedNotify->isPinned;
-            Emit("message.updated", MessageToJson(accountId, chatId, cached.front()));
-          }
-        }
+        OnMessagePinned(accountId, newMessageIsPinnedNotify->chatId, newMessageIsPinnedNotify->msgId,
+                        newMessageIsPinnedNotify->isPinned, newMessageIsPinnedNotify->pinnedUntil);
+      }
+      break;
+
+    case PinMessageFailedNotifyType:
+      {
+        std::shared_ptr<PinMessageFailedNotify> pinFailedNotify =
+          std::static_pointer_cast<PinMessageFailedNotify>(p_ServiceMessage);
+        Emit("message.pinFailed", json{ { "accountId", accountId }, { "chatId", pinFailedNotify->chatId },
+                                        { "msgId", pinFailedNotify->msgId }, { "error", pinFailedNotify->error } });
       }
       break;
 
@@ -1060,7 +1110,8 @@ void ChatModel::OnServiceMessage(std::shared_ptr<ServiceMessage> p_ServiceMessag
     case JoinChatNotifyType:
       {
         std::shared_ptr<JoinChatNotify> joinChatNotify = std::static_pointer_cast<JoinChatNotify>(p_ServiceMessage);
-        if (joinChatNotify->success && !account.chatInfos.count(joinChatNotify->chatId))
+        if (joinChatNotify->success && !joinChatNotify->chatId.empty() &&
+            !account.chatInfos.count(joinChatNotify->chatId))
         {
           // make sure the chat shows up even if the protocol does not report it by itself
           std::shared_ptr<GetChatsRequest> getChatsRequest = std::make_shared<GetChatsRequest>();
@@ -1210,6 +1261,12 @@ void ChatModel::OnServiceMessage(std::shared_ptr<ServiceMessage> p_ServiceMessag
           SaveAccountState(accountId);
         }
 
+        if (account.markedUnread.erase(chatId) > 0)
+        {
+          account.markedUnread.insert(newChatId);
+          SaveAccountState(accountId);
+        }
+
         Emit("chat.moved", json{ { "accountId", accountId }, { "chatId", chatId }, { "newChatId", newChatId } });
         MarkChatDirty(accountId, newChatId);
         RequestPreview(accountId, newChatId);
@@ -1223,8 +1280,34 @@ void ChatModel::OnServiceMessage(std::shared_ptr<ServiceMessage> p_ServiceMessag
         const std::string& chatId = updateMuteNotify->chatId;
         if (!account.chatInfos.count(chatId)) break;
 
-        account.chatInfos[chatId].isMuted = updateMuteNotify->isMuted;
+        // a change in the messenger is newer than a setting only braids has;
+        // the same value again (e.g. after a reconnect) is no change
+        const bool isMuted = updateMuteNotify->isMuted;
+        auto mit = account.muted.find(chatId);
+        if ((mit != account.muted.end()) &&
+            ((account.chatInfos[chatId].isMuted != isMuted) || (mit->second == isMuted)))
+        {
+          account.muted.erase(mit);
+          SaveAccountState(accountId);
+        }
+
+        account.chatInfos[chatId].isMuted = isMuted;
         MarkChatDirty(accountId, chatId);
+      }
+      break;
+
+    case UpdateMarkedUnreadNotifyType:
+      {
+        std::shared_ptr<UpdateMarkedUnreadNotify> markedUnreadNotify =
+          std::static_pointer_cast<UpdateMarkedUnreadNotify>(p_ServiceMessage);
+        const std::string& chatId = markedUnreadNotify->chatId;
+        const bool changed = markedUnreadNotify->isMarkedUnread ? account.markedUnread.insert(chatId).second
+                                                                : (account.markedUnread.erase(chatId) > 0);
+        if (changed)
+        {
+          SaveAccountState(accountId);
+          if (account.chatInfos.count(chatId)) MarkChatDirty(accountId, chatId);
+        }
       }
       break;
 
@@ -1729,6 +1812,27 @@ void ChatModel::ProcessTimers(int64_t p_NowMs)
       account.second.avatarsSavedAt = p_NowMs;
       SaveAvatars(account.first);
     }
+  }
+
+  // pins that ended (WhatsApp and Signal set a length)
+  for (auto& account : m_Accounts)
+  {
+    std::vector<std::pair<std::string, std::string>> ended;
+    for (const auto& pin : account.second.pinnedUntil)
+    {
+      if (pin.second <= p_NowMs) ended.push_back(pin.first);
+    }
+
+    if (ended.empty()) continue;
+
+    for (const auto& pin : ended)
+    {
+      account.second.pinnedUntil.erase(pin);
+      MessageCache::UpdateMessageIsPinned(account.first, pin.first, pin.second, false);
+      UpdatePinned(account.first, pin.first, pin.second, false);
+    }
+
+    SaveAccountState(account.first);
   }
 
   // confirmed messages whose copy did not come back (or not recognisably):
@@ -2687,6 +2791,7 @@ void ChatModel::MarkRead(const std::string& p_AccountId, const std::string& p_Ch
     SaveAccountState(p_AccountId);
     MarkChatDirty(p_AccountId, p_ChatId);
     FlushDirtyChats();
+    SendMarkUnread(p_AccountId, p_ChatId, false);
   }
   const bool markReadEveryView = HasFeature(p_AccountId, FeatureMarkReadEveryView);
   const bool perMessage = HasPerMessageReadReceipts(StrUtil::GetProtocolName(p_AccountId));
@@ -3051,14 +3156,23 @@ void ChatModel::MuteChat(const std::string& p_AccountId, const std::string& p_Ch
     throw ApiException(ApiErrorUnknownChat, "unknown chat");
   }
 
-  // the same as the messenger's own setting: no override needed
-  if (p_IsMuted == cit->second.isMuted)
-  {
-    account.muted.erase(p_ChatId);
-  }
-  else
+  // the same as the messenger's own setting: no override needed. Else kept
+  // here until the messenger has it: it holds if it cannot be told or is not
+  // reached
+  const bool isSame = (p_IsMuted == cit->second.isMuted);
+  const bool hadOverride = (account.muted.erase(p_ChatId) > 0);
+  if (!isSame)
   {
     account.muted[p_ChatId] = p_IsMuted;
+  }
+
+  // told also when taken back before the messenger answered
+  if ((!isSame || hadOverride) && HasFeature(p_AccountId, FeatureMuteChat))
+  {
+    std::shared_ptr<MuteChatRequest> muteChatRequest = std::make_shared<MuteChatRequest>();
+    muteChatRequest->chatId = p_ChatId;
+    muteChatRequest->isMuted = p_IsMuted;
+    SendProtocolRequest(p_AccountId, muteChatRequest);
   }
 
   SaveAccountState(p_AccountId);
@@ -3078,6 +3192,17 @@ void ChatModel::MarkUnread(const std::string& p_AccountId, const std::string& p_
   SaveAccountState(p_AccountId);
   MarkChatDirty(p_AccountId, p_ChatId);
   FlushDirtyChats();
+  SendMarkUnread(p_AccountId, p_ChatId, true);
+}
+
+void ChatModel::SendMarkUnread(const std::string& p_AccountId, const std::string& p_ChatId, bool p_IsUnread)
+{
+  if (!HasFeature(p_AccountId, FeatureMarkUnread)) return;
+
+  std::shared_ptr<MarkUnreadRequest> markUnreadRequest = std::make_shared<MarkUnreadRequest>();
+  markUnreadRequest->chatId = p_ChatId;
+  markUnreadRequest->isUnread = p_IsUnread;
+  SendProtocolRequest(p_AccountId, markUnreadRequest);
 }
 
 void ChatModel::SetShowJoined(const std::string& p_AccountId, bool p_Show)
@@ -3801,7 +3926,7 @@ json ChatModel::CapabilitiesToJson(std::shared_ptr<Protocol> p_Protocol, const s
     { "editWindowSec", editWindowSec }, // -1 = unlimited, 0 = not supported
     { "pinChat", p_Protocol->HasFeature(FeaturePinChat) },
     { "archiveChat", p_Protocol->HasFeature(FeatureArchiveChat) },
-    { "muteChat", true }, // braids' own setting, for every protocol
+    { "muteChat", true }, // where the protocol cannot, braids' own setting
     { "pinMessage", p_Protocol->HasFeature(FeaturePinMessage) },
     { "avatars", p_Protocol->HasFeature(FeatureAvatars) },
     { "descriptions", p_Protocol->HasFeature(FeatureDescriptions) },

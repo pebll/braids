@@ -1272,6 +1272,11 @@ func (handler *SgEventHandler) handleDataMessage(chatId string, senderId string,
 		return
 	}
 
+	// braids: pinned messages
+	if handler.handlePin(chatId, timeSent, msg) {
+		return
+	}
+
 	// Group change messages
 	if msg.GetGroupV2() != nil && len(msg.GetGroupV2().GetGroupChange()) > 0 && msg.GetBody() == "" {
 		handler.handleGroupChange(chatId, senderId, fromMe, timeSent, msg)
@@ -2824,7 +2829,8 @@ func SgGetGroupMembers(connId int, chatId string) int {
 		LOG_WARNING(fmt.Sprintf("marshal group members err %#v", jsonErr))
 		return -1
 	}
-	CSgNewGroupMembersNotify(connId, chatId, string(membersJsonBytes))
+	canAdd, canRemove := groupPermissions(group, client.Store.ACI)
+	CSgNewGroupMembersNotify(connId, chatId, string(membersJsonBytes), canAdd, canRemove)
 
 	return 0
 }

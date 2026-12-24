@@ -142,6 +142,7 @@ export function inviteLinkProtocol(url: string): string {
     return '';
   }
   if (host === 'chat.whatsapp.com' && parts.length === 1) return 'WhatsAppMd';
+  if (host === 'signal.group' && /^#[\w-]+=*$/.test(u.hash)) return 'Signal';
   if (host === 'matrix.to' && /^#\/(#|!|%23|%21)/.test(u.hash)) return 'Matrix';
   if (host === 'dummy.example' && parts[0] === 'join') return 'Dummy';
   return '';

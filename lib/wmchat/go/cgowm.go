@@ -12,7 +12,8 @@ package main
 // #include <stdlib.h>
 // extern void WmNewContactsNotify(int p_ConnId, char* p_ChatId, char* p_Name, char* p_Phone, int p_IsSelf, int p_IsAlias, int p_Notify);
 // extern void WmNewChatsNotify(int p_ConnId, char* p_ChatId, int p_IsUnread, int p_IsMuted, int p_IsPinned, int p_IsArchived, int p_LastMessageTime);
-// extern void WmNewGroupMembersNotify(int p_ConnId, char* p_ChatId, char* p_MembersJson);
+// extern void WmNewGroupMembersNotify(int p_ConnId, char* p_ChatId, char* p_MembersJson, int p_CanAdd, char* p_CanRemove);
+// extern void WmEditMembersNotify(int p_ConnId, char* p_ChatId, char* p_UserIds, int p_Remove, int p_Success, char* p_Error);
 // extern void WmNewPollMessageNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, char* p_SenderId, int p_FromMe, int p_TimeSent, int p_IsRead, char* p_Poll);
 // extern void WmNewPollNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, char* p_VoterId, char* p_OptionIdsJson, int p_Closed);
 // extern void WmPollAddOptionNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, char* p_OptionJson);
@@ -25,7 +26,9 @@ package main
 // extern void WmNewStatusNotify(int p_ConnId, char* p_UserId, int p_IsOnline, int p_TimeSeen);
 // extern void WmNewTypingNotify(int p_ConnId, char* p_ChatId, char* p_UserId, int p_IsTyping);
 // extern void WmNewMessageStatusNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, int p_IsRead);
-// extern void WmNewMessageIsPinnedNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, int p_IsPinned);
+// extern void WmNewMessageIsPinnedNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, int p_IsPinned, long long p_PinnedUntil);
+// extern void WmPinMessageFailedNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, char* p_Error);
+// extern void WmUpdateMarkedUnreadNotify(int p_ConnId, char* p_ChatId, int p_IsMarkedUnread);
 // extern void WmNewMessageFileNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, char* p_FileId, char* p_FilePath, int p_FileStatus, int p_Action);
 // extern void WmNewMessageReactionNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, char* p_SenderId, char* p_Text, int p_FromMe);
 // extern void WmDeleteChatNotify(int p_ConnId, char* p_ChatId);
@@ -99,6 +102,11 @@ func CWmGetMessages(connId int, chatId *C.char, limit int, fromMsgId *C.char, ow
 //export CWmSendMessage
 func CWmSendMessage(connId int, chatId *C.char, text *C.char, quotedId *C.char, quotedText *C.char, quotedSender *C.char, quotedChatId *C.char, filePath *C.char, fileType *C.char, editMsgId *C.char, editMsgSent int, mentionsJson *C.char) int {
 	return WmSendMessage(connId, C.GoString(chatId), C.GoString(text), C.GoString(quotedId), C.GoString(quotedText), C.GoString(quotedSender), C.GoString(quotedChatId), C.GoString(filePath), C.GoString(fileType), C.GoString(editMsgId), editMsgSent, C.GoString(mentionsJson))
+}
+
+//export CWmEditMembers
+func CWmEditMembers(connId int, chatId *C.char, userIds *C.char, remove int) int {
+	return WmEditMembers(connId, C.GoString(chatId), C.GoString(userIds), remove != 0)
 }
 
 //export CWmGetGroupMembers
@@ -176,6 +184,21 @@ func CWmPinChat(connId int, chatId *C.char, isPinned int) int {
 	return WmPinChat(connId, C.GoString(chatId), isPinned)
 }
 
+//export CWmPinMessage
+func CWmPinMessage(connId int, chatId *C.char, senderId *C.char, msgId *C.char, isPinned int) int {
+	return WmPinMessage(connId, C.GoString(chatId), C.GoString(senderId), C.GoString(msgId), isPinned)
+}
+
+//export CWmMuteChat
+func CWmMuteChat(connId int, chatId *C.char, isMuted int) int {
+	return WmMuteChat(connId, C.GoString(chatId), isMuted)
+}
+
+//export CWmMarkUnread
+func CWmMarkUnread(connId int, chatId *C.char, isUnread int) int {
+	return WmMarkUnread(connId, C.GoString(chatId), isUnread)
+}
+
 //export CWmSendTyping
 func CWmSendTyping(connId int, chatId *C.char, isTyping int) int {
 	return WmSendTyping(connId, C.GoString(chatId), isTyping)
@@ -240,8 +263,12 @@ func CWmSetDescriptionNotify(connId int, chatId string, description string, succ
 	C.WmSetDescriptionNotify(C.int(connId), C.CString(chatId), C.CString(description), C.int(BoolToInt(success)), C.CString(errText))
 }
 
-func CWmNewGroupMembersNotify(connId int, chatId string, membersJson string) {
-	C.WmNewGroupMembersNotify(C.int(connId), C.CString(chatId), C.CString(membersJson))
+func CWmNewGroupMembersNotify(connId int, chatId string, membersJson string, canAdd bool, canRemove string) {
+	C.WmNewGroupMembersNotify(C.int(connId), C.CString(chatId), C.CString(membersJson), C.int(BoolToInt(canAdd)), C.CString(canRemove))
+}
+
+func CWmEditMembersNotify(connId int, chatId string, userIds string, remove bool, success bool, errText string) {
+	C.WmEditMembersNotify(C.int(connId), C.CString(chatId), C.CString(userIds), C.int(BoolToInt(remove)), C.int(BoolToInt(success)), C.CString(errText))
 }
 
 func CWmNewMessagesNotify(connId int, chatId string, msgId string, senderId string, text string, fromMe int, quotedId string, fileId string, filePath string, fileStatus int, timeSent int, isRead int, isEdited int) {
@@ -262,8 +289,16 @@ func CWmNewMessageStatusNotify(connId int, chatId string, msgId string, isRead i
 	C.WmNewMessageStatusNotify(C.int(connId), C.CString(chatId), C.CString(msgId), C.int(isRead))
 }
 
-func CWmNewMessageIsPinnedNotify(connId int, chatId string, msgId string, isPinned int) {
-	C.WmNewMessageIsPinnedNotify(C.int(connId), C.CString(chatId), C.CString(msgId), C.int(isPinned))
+func CWmNewMessageIsPinnedNotify(connId int, chatId string, msgId string, isPinned int, pinnedUntil int64) {
+	C.WmNewMessageIsPinnedNotify(C.int(connId), C.CString(chatId), C.CString(msgId), C.int(isPinned), C.longlong(pinnedUntil))
+}
+
+func CWmPinMessageFailedNotify(connId int, chatId string, msgId string, err string) {
+	C.WmPinMessageFailedNotify(C.int(connId), C.CString(chatId), C.CString(msgId), C.CString(err))
+}
+
+func CWmUpdateMarkedUnreadNotify(connId int, chatId string, isMarkedUnread int) {
+	C.WmUpdateMarkedUnreadNotify(C.int(connId), C.CString(chatId), C.int(isMarkedUnread))
 }
 
 func CWmNewMessageFileNotify(connId int, chatId string, msgId string, fileId string, filePath string, fileStatus int, action int) {

@@ -875,6 +875,15 @@ try {
   await page.locator('.conv header', { hasText: 'Accounting' }).waitFor();
   check(await page.getByText('Join a group').count() === 0, 'joined group opened');
 
+  // a group where an admin has to approve
+  await page.getByRole('button', { name: 'New chat' }).click();
+  await page.getByRole('tab', { name: 'Join a group' }).click();
+  await page.fill('input[aria-label="Invite link or address"]', 'https://dummy.example/join/approval');
+  await page.getByRole('button', { name: 'Join', exact: true }).click();
+  await page.getByText('Asked to join.').waitFor();
+  check(await page.locator('.conv header', { hasText: 'Accounting' }).count() === 1
+    && await page.getByRole('tab', { name: 'Join a group' }).count() === 0, 'join request sent, the open chat stays');
+
   // an invite link in a message opens "Join a group" with the link
   await composer.fill('come to https://dummy.example/join/Sales');
   await composer.press('Enter');

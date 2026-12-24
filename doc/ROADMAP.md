@@ -25,8 +25,8 @@ Milestones
 | --- | --- | --- |
 | **0.3.7** | Fixes (released) | New-message count on the "scroll to latest" button (#6); calls shown in the chat: missed, incoming, outgoing (#51); reply privately to a group message (#52); core restarted after updates (#53); Matrix reconnects at once (#54); videos stream from braids, optional external player (#55) |
 | **0.3.8** | Fixes (released) | Keyboard: Ctrl+J/K and Ctrl+↑/↓ move the chat list highlight (was Alt), Alt+J/K and Alt+↑/↓ scroll the open chat; an older braids still in the tray offers a restart into the update (#53) |
-| **0.4** | First run & trust (done on branch `0.4`, #58–#65; not released) | Welcome flow on first start: choose messengers → log in to each → "loading your chats" → chat list. One-time WhatsApp notice when adding an account (unofficial client, ban risk), confirmed by the user. Matrix: device verification by comparing emojis with another signed-in device, "Skip" / "Don't ask again" buttons instead of typing `never`, a plain "these messages can't be unlocked" state. Help/FAQ page on the website, linked from Settings and from error messages. |
-| **0.5** | Messenger parity | Add/remove group members (Telegram, WhatsApp, Signal); pin messages (WhatsApp, Signal, Matrix); pin chats (Signal); archive chats (Signal, Matrix via low-priority tag); join Signal groups by invite link (riskiest: no signalmeow API, start first); sync mute and "mark unread" with the messengers |
+| **0.4** | First run & trust (released, #58–#65) | Welcome flow on first start: choose messengers → log in to each → "loading your chats" → chat list. One-time WhatsApp notice when adding an account (unofficial client, ban risk), confirmed by the user. Matrix: device verification by comparing emojis with another signed-in device, "Skip" / "Don't ask again" buttons instead of typing `never`, a plain "these messages can't be unlocked" state. Help/FAQ page on the website, linked from Settings and from error messages. |
+| **0.5** | Messenger parity (done; Telegram, WhatsApp and Signal parts to be verified with real accounts) | Add/remove group members (Telegram, WhatsApp, Signal); pin messages (WhatsApp, Signal, Matrix); archive chats (Matrix via low-priority tag); join Signal groups by invite link (riskiest: no signalmeow API, start first); sync mute and "mark unread" with the messengers |
 | **0.6** | Polish | Tips: one tip at a time over the first days, all of them in Settings → Tips. UI text prepared for translation (English only in 1.0). Accessibility floor: full keyboard use, visible focus, contrast in both themes, labels on icon buttons |
 | **0.7** | Organize | Custom folders and custom muting rules (design session first) |
 | **0.8** | Security | Review of the local socket, link previews, received files and media, the Tauri settings (CSP, allowed commands), secrets on disk, logs, dependencies. Findings become issues, all fixed before the RC |
@@ -38,6 +38,10 @@ Not in 1.0
 ----------
 
 - Vim mode (dropped; keyboard shortcuts cover navigation).
+- Signal: pin and archive chats, and setting mute and "mark unread" from
+  braids. signalmeow only reads Signal's storage service; these need writing
+  to it (the user's contacts and settings live there: a wrong write can
+  damage them).
 - Voice and video calls (calls are shown in the chat since 0.3.7).
 - Web version, mobile apps, hosted service.
 - Translations (strings are prepared), full screen-reader support.
@@ -66,19 +70,19 @@ version, `ready-for-agent` unless marked human).
 
 **0.5 Messenger parity**
 
-9. Signal: join a group by invite link (riskiest: no signalmeow API; start first).
-10. Telegram: add and remove group members.
-11. WhatsApp: add and remove group members.
-12. Signal: add and remove group members.
-13. WhatsApp: pin messages.
-14. Signal: pin messages.
-15. Matrix: pin messages.
-16. Signal: pin and archive chats.
-17. Matrix: archive chats (low-priority tag).
-18. Sync mute with Telegram, both ways (core plumbing included).
-19. Sync mute with WhatsApp and Matrix. After 18.
-20. Sync "mark unread" with Telegram. After 18.
-21. Sync "mark unread" with WhatsApp and Matrix. After 20.
+9. Signal: join a group by invite link (riskiest: no signalmeow API; start first). Written, to be verified with a real account.
+10. Telegram: add and remove group members. Written, to be verified with a real account.
+11. WhatsApp: add and remove group members. Written, to be verified with a real account.
+12. Signal: add and remove group members. Written, to be verified with a real account.
+13. WhatsApp: pin messages. Written, to be verified with a real account.
+14. Signal: pin messages. Written, to be verified with a real account.
+15. Matrix: pin messages. Done.
+16. Signal: pin and archive chats. Moved after 1.0, see "Not in 1.0".
+17. Matrix: archive chats (low-priority tag). Done.
+18. Sync mute with Telegram, both ways (core plumbing included). Written, to be verified with a real account.
+19. Sync mute with WhatsApp and Matrix. After 18. Matrix done; WhatsApp to be verified with a real account.
+20. Sync "mark unread" with Telegram. After 18. Written, to be verified with a real account.
+21. Sync "mark unread" with WhatsApp and Matrix. After 20. Matrix done; WhatsApp to be verified with a real account.
 
 **0.6 Polish**
 

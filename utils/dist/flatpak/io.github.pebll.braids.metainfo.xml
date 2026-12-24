@@ -83,6 +83,21 @@
     <binary>braids</binary>
   </provides>
   <releases>
+    <release version="0.5.0" date="2026-12-24">
+      <url>https://github.com/pebll/braids/releases/tag/v0.5.0</url>
+      <description>
+        <ul>
+          <li>Add and remove group members in Telegram, WhatsApp and Signal groups too, where your rights in the group allow it (group info → Members).</li>
+          <li>Signal: join a group by its link (https://signal.group/#…), from "Join a group" or by clicking the link in a message.</li>
+          <li>Pin messages in WhatsApp, Signal and Matrix too, for everyone in the chat, and see what others pinned.</li>
+          <li>Matrix: archive chats.</li>
+          <li>Polls: the preset "Find a date" makes the options from a sentence ("Every Sat, Sun at 18:00 for the next 3 weeks"), with "I can’t on any of these dates" and "I’m not interested" as extra answers.</li>
+          <li>WhatsApp, Signal, Matrix: a notice in the chat when a contact's security number changed (a new phone, a reinstalled app, or someone else).</li>
+          <li>Muting a chat and "Mark as unread" now also apply in your other Telegram, WhatsApp and Matrix apps, and the other way round.</li>
+          <li>Someone joining or leaving a group no longer moves the chat up or marks it as new; the event still shows in the chat.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.4.1" date="2026-12-09">
       <url>https://github.com/pebll/braids/releases/tag/v0.4.1</url>
       <description>

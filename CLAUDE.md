@@ -123,9 +123,20 @@ Scheduled-later features are in `doc/BACKLOG.md`.
   `.env` in the repository root, see `.env.example`; the release
   workflow takes them from repository secrets). Builds without them fall back
   to nchat's credentials (development only).
-- App: muting and "mark unread" are braids' own settings
-  (`chats.mute`, `chats.markUnread`, kept in `<profile>/braids-chats.json`),
-  not synced to the messenger. Unread counts are computed by braidsd
+- Mute and "mark unread" (`chats.mute`, `chats.markUnread`): set in the
+  messenger too (`MuteChatRequest` / `UpdateMuteNotify`, `MarkUnreadRequest` /
+  `UpdateMarkedUnreadNotify`, `FeatureMuteChat`, `FeatureMarkUnread`; not
+  Signal). `<profile>/braids-chats.json` keeps the marks, and mutes the
+  messenger does not have; a change there wins. Dummy: `/mute <chatId>`,
+  `/unmute`, `/markunread`, `/markread` (as on another device), requests are
+  ignored while `/offline`. Matrix: `gomx_chatsync.go` (room push rule,
+  `m.marked_unread`, archive = `m.lowpriority`), test
+  `tests/braidsd/test_matrix_chatsync.py`; WhatsApp `gowm_chatsync.go`.
+- Pinned messages: `NewMessageIsPinnedNotify.pinnedUntil` for pins that end
+  (WhatsApp always, Signal maybe), ended by `ChatModel::ProcessTimers`;
+  `PinMessageFailedNotify` → `message.pinFailed`. Dummy: `/pinoldest <chatId>
+  [seconds]`, a message "not to be pinned" is refused; Matrix test peer: `pin`,
+  `pinned`. Unread counts are computed by braidsd
   (`ChatModel::UnreadCount`, history cache at connect + loaded messages). The
   conversation renders a window of the loaded messages (`Conversation.svelte`,
   `WINDOW`/`REVEAL`). Group events reach braidsd as bracketed texts (`[Joined]`);
@@ -202,10 +213,14 @@ Scheduled-later features are in `doc/BACKLOG.md`.
   `resetidentity`.
 - Matrix built with Go 1.27+ loses the voice marker of encrypted voice messages
   (mautrix's canonicaljson uses json/v2 there); CI and releases use Go 1.26.
+- Joining Signal groups by link: `JoinGroupWithLink` in the vendored signalmeow
+  (`groupjoin.go`, braids' own, kept in `ext/nchat-signal.patch`); the link's
+  password must not get into the log. `chat.joined` with success and no
+  `chatId`: an admin has to approve. Dummy: `https://dummy.example/join/approval`.
 - Group members: `EditMembersRequest` / `EditMembersNotify` (protocol.h,
-  `FeatureEditMembers`, Matrix only: invite / kick), API `members.add`,
+  `FeatureEditMembers`, all messengers; Matrix: invite / kick), API `members.add`,
   `members.remove`, `members.edited`; `NewGroupMembersNotify.canAdd` /
-  `canRemove` come from the room's power levels. Dummy: The Office, self may
+  `canRemove` come from the group's rights. Dummy: The Office, self may
   remove anyone but Michael.
 
 ## Agent skills

@@ -245,6 +245,8 @@ private:
   void GetDescription(const std::string& p_DescId);
   void JoinChat(const std::string& p_Link);
   void CreateGroup(const std::string& p_Name, const std::vector<std::string>& p_UserIds);
+  void GetGroupMembers(const std::string& p_ChatId);
+  void EditMembers(const std::string& p_ChatId, const std::vector<std::string>& p_UserIds, bool p_Remove);
   void NotifyJoinChat(const std::string& p_Link, bool p_Success, int64_t p_ChatId, const std::string& p_Error);
   void GetUserDescription(const std::string& p_DescId, int64_t p_UserId);
   void NotifyDescription(const std::string& p_DescId, const std::string& p_Description);
@@ -420,7 +422,8 @@ bool TgChat::Impl::HasFeature(ProtocolFeature p_ProtocolFeature) const
     FeaturePinMessage |
     FeatureAvatars |
     FeatureDescriptions |
-    FeatureJoinChat | FeatureCreateGroup | FeaturePolls | FeatureSetDescription;
+    FeatureJoinChat | FeatureCreateGroup | FeaturePolls | FeatureSetDescription |
+    FeatureEditMembers | FeatureMuteChat | FeatureMarkUnread;
   return (p_ProtocolFeature & customFeatures);
 }
 
@@ -846,6 +849,16 @@ void TgChat::Impl::PerformRequest(std::shared_ptr<RequestMessage> p_RequestMessa
             newChatsNotify->success = true;
             newChatsNotify->chatInfos = chatInfos;
             CallMessageHandler(newChatsNotify);
+
+            // cleared marks arrive as updates (updateChatIsMarkedAsUnread)
+            if (tchat->is_marked_as_unread_)
+            {
+              std::shared_ptr<UpdateMarkedUnreadNotify> markedUnreadNotify =
+                std::make_shared<UpdateMarkedUnreadNotify>(m_ProfileId);
+              markedUnreadNotify->chatId = chatInfo.id;
+              markedUnreadNotify->isMarkedUnread = true;
+              CallMessageHandler(markedUnreadNotify);
+            }
 
             UpdateLastReadOutboxMessage(tchat->id_, tchat->last_read_outbox_message_id_);
             UpdateLastReadInboxMessage(tchat->id_, tchat->last_read_inbox_message_id_);
@@ -1432,6 +1445,23 @@ void TgChat::Impl::PerformRequest(std::shared_ptr<RequestMessage> p_RequestMessa
         int64_t chatId = StrUtil::NumFromHex<int64_t>(pinMessageRequest->chatId);
         int64_t msgId = StrUtil::NumFromHex<int64_t>(pinMessageRequest->msgId);
 
+        auto onDone = [this, pinMessageRequest](Object object)
+        {
+          Status::Clear(m_ProfileId, Status::FlagUpdating);
+
+          if (object->get_id() == td::td_api::error::ID)
+          {
+            auto error = td::move_tl_object_as<td::td_api::error>(object);
+            LOG_WARNING("pin message error %d %s", error->code_, error->message_.c_str());
+            std::shared_ptr<PinMessageFailedNotify> pinFailedNotify =
+              std::make_shared<PinMessageFailedNotify>(m_ProfileId);
+            pinFailedNotify->chatId = pinMessageRequest->chatId;
+            pinFailedNotify->msgId = pinMessageRequest->msgId;
+            pinFailedNotify->error = "Could not change the pinned messages (" + error->message_ + ").";
+            CallMessageHandler(pinFailedNotify);
+          }
+        };
+
         if (pinMessageRequest->isPinned)
         {
           auto pin_message = td::td_api::make_object<td::td_api::pinChatMessage>();
@@ -1439,35 +1469,81 @@ void TgChat::Impl::PerformRequest(std::shared_ptr<RequestMessage> p_RequestMessa
           pin_message->message_id_ = msgId;
           pin_message->disable_notification_ = false;
           pin_message->only_for_self_ = false;
-
-          SendQuery(std::move(pin_message),
-                    [this](Object object)
-          {
-            Status::Clear(m_ProfileId, Status::FlagUpdating);
-
-            if (object->get_id() == td::td_api::error::ID)
-            {
-              LOG_WARNING("Pin message error");
-            }
-          });
+          SendQuery(std::move(pin_message), onDone);
         }
         else
         {
           auto unpin_message = td::td_api::make_object<td::td_api::unpinChatMessage>();
           unpin_message->chat_id_ = chatId;
           unpin_message->message_id_ = msgId;
-
-          SendQuery(std::move(unpin_message),
-                    [this](Object object)
-          {
-            Status::Clear(m_ProfileId, Status::FlagUpdating);
-
-            if (object->get_id() == td::td_api::error::ID)
-            {
-              LOG_WARNING("Unpin message error");
-            }
-          });
+          SendQuery(std::move(unpin_message), onDone);
         }
+      }
+      break;
+
+    case MuteChatRequestType:
+      {
+        LOG_DEBUG("Mute chat");
+        std::shared_ptr<MuteChatRequest> muteChatRequest = std::static_pointer_cast<MuteChatRequest>(p_RequestMessage);
+        const int64_t chatId = StrUtil::NumFromHex<int64_t>(muteChatRequest->chatId);
+        auto get_chat = td::td_api::make_object<td::td_api::getChat>();
+        get_chat->chat_id_ = chatId;
+        SendQuery(std::move(get_chat),
+                  [this, chatId, muteChatRequest](Object object)
+        {
+          if (object->get_id() == td::td_api::error::ID)
+          {
+            LOG_WARNING("mute chat get chat error");
+            return;
+          }
+
+          // the settings are set as a whole: the others stay as they are
+          auto tchat = td::move_tl_object_as<td::td_api::chat>(object);
+          auto set_settings = td::td_api::make_object<td::td_api::setChatNotificationSettings>();
+          set_settings->chat_id_ = chatId;
+          set_settings->notification_settings_ = std::move(tchat->notification_settings_);
+          if (!set_settings->notification_settings_) return;
+
+          set_settings->notification_settings_->use_default_mute_for_ = false;
+          // more than a year: forever
+          set_settings->notification_settings_->mute_for_ =
+            muteChatRequest->isMuted ? std::numeric_limits<std::int32_t>::max() : 0;
+
+          SendQuery(std::move(set_settings),
+                    [this, muteChatRequest](Object setObject)
+          {
+            if (setObject->get_id() == td::td_api::error::ID)
+            {
+              LOG_WARNING("mute chat error");
+              return;
+            }
+
+            std::shared_ptr<UpdateMuteNotify> updateMuteNotify = std::make_shared<UpdateMuteNotify>(m_ProfileId);
+            updateMuteNotify->success = true;
+            updateMuteNotify->chatId = muteChatRequest->chatId;
+            updateMuteNotify->isMuted = muteChatRequest->isMuted;
+            CallMessageHandler(updateMuteNotify);
+          });
+        });
+      }
+      break;
+
+    case MarkUnreadRequestType:
+      {
+        LOG_DEBUG("Mark unread");
+        std::shared_ptr<MarkUnreadRequest> markUnreadRequest =
+          std::static_pointer_cast<MarkUnreadRequest>(p_RequestMessage);
+        auto toggle_unread = td::td_api::make_object<td::td_api::toggleChatIsMarkedAsUnread>();
+        toggle_unread->chat_id_ = StrUtil::NumFromHex<int64_t>(markUnreadRequest->chatId);
+        toggle_unread->is_marked_as_unread_ = markUnreadRequest->isUnread;
+        SendQuery(std::move(toggle_unread),
+                  [](Object object)
+        {
+          if (object->get_id() == td::td_api::error::ID)
+          {
+            LOG_WARNING("mark unread error");
+          }
+        });
       }
       break;
 
@@ -1920,35 +1996,15 @@ void TgChat::Impl::PerformRequest(std::shared_ptr<RequestMessage> p_RequestMessa
       {
         std::shared_ptr<GetGroupMembersRequest> getGroupMembersRequest =
           std::static_pointer_cast<GetGroupMembersRequest>(p_RequestMessage);
+        GetGroupMembers(getGroupMembersRequest->chatId);
+      }
+      break;
 
-        int64_t chatId = StrUtil::NumFromHex<int64_t>(getGroupMembersRequest->chatId);
-
-        auto search = td::td_api::make_object<td::td_api::searchChatMembers>(
-          chatId, "" /*query*/, 200 /*limit*/, nullptr /*filter*/);
-
-        SendQuery(std::move(search),
-                  [this, getGroupMembersRequest](Object object)
-        {
-          if (object->get_id() != td::td_api::chatMembers::ID) return;
-
-          auto chatMembers = td::move_tl_object_as<td::td_api::chatMembers>(object);
-          auto notify = std::make_shared<NewGroupMembersNotify>(m_ProfileId);
-          notify->chatId = getGroupMembersRequest->chatId;
-
-          for (auto& member : chatMembers->members_)
-          {
-            if (member->member_id_->get_id() == td::td_api::messageSenderUser::ID)
-            {
-              auto senderUser =
-                static_cast<td::td_api::messageSenderUser*>(member->member_id_.get());
-              ContactInfo ci;
-              ci.id = StrUtil::NumToHex(senderUser->user_id_);
-              ci.name = GetContactName(senderUser->user_id_);
-              notify->contactInfos.push_back(ci);
-            }
-          }
-          CallMessageHandler(notify);
-        });
+    case EditMembersRequestType:
+      {
+        std::shared_ptr<EditMembersRequest> editMembersRequest =
+          std::static_pointer_cast<EditMembersRequest>(p_RequestMessage);
+        EditMembers(editMembersRequest->chatId, editMembersRequest->userIds, editMembersRequest->remove);
       }
       break;
 
@@ -2478,6 +2534,15 @@ void TgChat::Impl::ProcessUpdate(td::td_api::object_ptr<td::td_api::Object> upda
         CallMessageHandler(updateArchivedNotify);
       }
     }
+  },
+  [this](td::td_api::updateChatIsMarkedAsUnread& update_marked_as_unread)
+  {
+    LOG_TRACE("update chat marked as unread");
+    std::shared_ptr<UpdateMarkedUnreadNotify> markedUnreadNotify =
+      std::make_shared<UpdateMarkedUnreadNotify>(m_ProfileId);
+    markedUnreadNotify->chatId = StrUtil::NumToHex(update_marked_as_unread.chat_id_);
+    markedUnreadNotify->isMarkedUnread = update_marked_as_unread.is_marked_as_unread_;
+    CallMessageHandler(markedUnreadNotify);
   },
   [this](td::td_api::updateChatNotificationSettings& update_chat_notification_settings)
   {
@@ -4165,7 +4230,9 @@ void TgChat::Impl::JoinChat(const std::string& p_Link)
       }
       else
       {
-        NotifyJoinChat(p_Link, false, 0, errorText(object));
+        const std::string error = errorText(object);
+        const bool isRequestSent = (error.find("INVITE_REQUEST_SENT") != std::string::npos);
+        NotifyJoinChat(p_Link, isRequestSent, 0, isRequestSent ? "" : error);
       }
     });
     return;
@@ -4218,7 +4285,7 @@ void TgChat::Impl::NotifyJoinChat(const std::string& p_Link, bool p_Success, int
   std::shared_ptr<JoinChatNotify> joinChatNotify = std::make_shared<JoinChatNotify>(m_ProfileId);
   joinChatNotify->link = p_Link;
   joinChatNotify->success = p_Success;
-  joinChatNotify->chatId = p_Success ? StrUtil::NumToHex(p_ChatId) : "";
+  joinChatNotify->chatId = (p_Success && (p_ChatId != 0)) ? StrUtil::NumToHex(p_ChatId) : "";
   joinChatNotify->error = p_Error;
   CallMessageHandler(joinChatNotify);
 }
@@ -4253,6 +4320,166 @@ void TgChat::Impl::CreateGroup(const std::string& p_Name, const std::vector<std:
 
     CallMessageHandler(createGroupNotify);
   });
+}
+
+// braids: the members, whether self may add people, and whom it may remove
+void TgChat::Impl::GetGroupMembers(const std::string& p_ChatId)
+{
+  const int64_t chatId = StrUtil::NumFromHex<int64_t>(p_ChatId);
+  auto search = td::td_api::make_object<td::td_api::searchChatMembers>(
+    chatId, "" /*query*/, 200 /*limit*/, nullptr /*filter*/);
+  SendQuery(std::move(search), [this, p_ChatId, chatId](Object object)
+  {
+    if (object->get_id() != td::td_api::chatMembers::ID) return;
+
+    // shared: std::function needs copyable captures
+    std::shared_ptr<td::td_api::chatMembers> chatMembers(
+      td::move_tl_object_as<td::td_api::chatMembers>(object).release());
+    auto get_chat = td::td_api::make_object<td::td_api::getChat>(chatId);
+    SendQuery(std::move(get_chat), [this, p_ChatId, chatId, chatMembers](Object chatObject)
+    {
+      bool isBasicGroup = false;
+      bool membersCanAdd = false;
+      if (chatObject->get_id() == td::td_api::chat::ID)
+      {
+        auto chat = td::move_tl_object_as<td::td_api::chat>(chatObject);
+        isBasicGroup = chat->type_ && (chat->type_->get_id() == td::td_api::chatTypeBasicGroup::ID);
+        membersCanAdd = chat->permissions_ && chat->permissions_->can_invite_users_;
+      }
+
+      auto get_self = td::td_api::make_object<td::td_api::getChatMember>(
+        chatId, td::td_api::make_object<td::td_api::messageSenderUser>(m_SelfUserId));
+      SendQuery(std::move(get_self),
+                [this, p_ChatId, chatMembers, isBasicGroup, membersCanAdd](Object selfObject)
+      {
+        bool isCreator = false;
+        bool isMember = false;
+        bool canRestrict = false;
+        bool canAdd = false;
+        if (selfObject->get_id() == td::td_api::chatMember::ID)
+        {
+          auto self = td::move_tl_object_as<td::td_api::chatMember>(selfObject);
+          const int32_t statusId = self->status_ ? self->status_->get_id() : 0;
+          if (statusId == td::td_api::chatMemberStatusCreator::ID)
+          {
+            isCreator = isMember = canAdd = true;
+          }
+          else if (statusId == td::td_api::chatMemberStatusAdministrator::ID)
+          {
+            isMember = true;
+            auto admin = static_cast<td::td_api::chatMemberStatusAdministrator*>(self->status_.get());
+            canRestrict = admin->rights_ && admin->rights_->can_restrict_members_;
+            canAdd = membersCanAdd || (admin->rights_ && admin->rights_->can_invite_users_);
+          }
+          else if (statusId == td::td_api::chatMemberStatusMember::ID)
+          {
+            isMember = true;
+            canAdd = membersCanAdd;
+          }
+          else if (statusId == td::td_api::chatMemberStatusRestricted::ID)
+          {
+            auto restricted = static_cast<td::td_api::chatMemberStatusRestricted*>(self->status_.get());
+            canAdd = restricted->is_member_ && membersCanAdd && restricted->permissions_ &&
+              restricted->permissions_->can_invite_users_;
+          }
+        }
+
+        auto notify = std::make_shared<NewGroupMembersNotify>(m_ProfileId);
+        notify->chatId = p_ChatId;
+        notify->canAdd = canAdd;
+        for (auto& member : chatMembers->members_)
+        {
+          if (member->member_id_->get_id() != td::td_api::messageSenderUser::ID) continue;
+
+          const int64_t userId = static_cast<td::td_api::messageSenderUser*>(member->member_id_.get())->user_id_;
+          ContactInfo ci;
+          ci.id = StrUtil::NumToHex(userId);
+          ci.name = GetContactName(userId);
+          notify->contactInfos.push_back(ci);
+
+          if (userId == m_SelfUserId) continue;
+
+          const int32_t statusId = member->status_ ? member->status_->get_id() : 0;
+          const bool isOwner = (statusId == td::td_api::chatMemberStatusCreator::ID);
+          // other admins only by the owner, or who made them admins
+          const bool isLockedAdmin = (statusId == td::td_api::chatMemberStatusAdministrator::ID) &&
+            !static_cast<td::td_api::chatMemberStatusAdministrator*>(member->status_.get())->can_be_edited_;
+          const bool isAddedBySelf = isBasicGroup && isMember && (member->inviter_user_id_ == m_SelfUserId);
+          if (!isOwner && (isCreator || (!isLockedAdmin && (canRestrict || isAddedBySelf))))
+          {
+            notify->canRemove.push_back(ci.id);
+          }
+        }
+
+        CallMessageHandler(notify);
+      });
+    });
+  });
+}
+
+// braids: adds people one by one (works for small and large groups), or
+// removes them without banning them. One answer once all are done.
+void TgChat::Impl::EditMembers(const std::string& p_ChatId, const std::vector<std::string>& p_UserIds, bool p_Remove)
+{
+  struct Progress
+  {
+    size_t left = 0;
+    size_t done = 0;
+    std::vector<std::string> errors;
+  };
+
+  const int64_t chatId = StrUtil::NumFromHex<int64_t>(p_ChatId);
+  std::shared_ptr<Progress> progress = std::make_shared<Progress>();
+  progress->left = p_UserIds.size();
+  for (const std::string& userIdStr : p_UserIds)
+  {
+    const int64_t userId = StrUtil::NumFromHex<int64_t>(userIdStr);
+    td::td_api::object_ptr<td::td_api::Function> query;
+    if (p_Remove)
+    {
+      query = td::td_api::make_object<td::td_api::setChatMemberStatus>(
+        chatId, td::td_api::make_object<td::td_api::messageSenderUser>(userId),
+        td::td_api::make_object<td::td_api::chatMemberStatusLeft>());
+    }
+    else
+    {
+      // no earlier messages are forwarded to the new member
+      query = td::td_api::make_object<td::td_api::addChatMember>(chatId, userId, 0 /*forward_limit*/);
+    }
+
+    SendQuery(std::move(query), [this, progress, p_ChatId, p_UserIds, p_Remove, userId](Object object)
+    {
+      const std::string name = GetContactName(userId);
+      if (object->get_id() == td::td_api::error::ID)
+      {
+        const std::string message = td::move_tl_object_as<td::td_api::error>(object)->message_;
+        progress->errors.push_back("Could not " + std::string(p_Remove ? "remove " : "add ") + name + ": " + message);
+      }
+      else if ((object->get_id() == td::td_api::failedToAddMembers::ID) &&
+               !td::move_tl_object_as<td::td_api::failedToAddMembers>(object)->failed_to_add_members_.empty())
+      {
+        progress->errors.push_back(name + " can only be invited with the group's link (their privacy settings).");
+      }
+      else
+      {
+        ++progress->done;
+      }
+
+      if (--progress->left > 0) return;
+
+      std::shared_ptr<EditMembersNotify> notify = std::make_shared<EditMembersNotify>(m_ProfileId);
+      notify->chatId = p_ChatId;
+      notify->userIds = p_UserIds;
+      notify->remove = p_Remove;
+      notify->success = progress->errors.empty();
+      notify->error = StrUtil::Join(progress->errors, " ");
+      CallMessageHandler(notify);
+      if (progress->done > 0)
+      {
+        GetGroupMembers(p_ChatId);
+      }
+    });
+  }
 }
 
 // Description of a group / channel, or the bio of a user (for a private or

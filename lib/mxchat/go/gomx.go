@@ -70,20 +70,26 @@ type Session struct {
 // RoomInfo holds per-room data needed by nchat that the mautrix state store
 // does not keep (names, unread state, receipts).
 type RoomInfo struct {
-	Name        string      `json:"name,omitempty"`
-	Alias       string      `json:"alias,omitempty"`
-	Heroes      []id.UserID `json:"heroes,omitempty"`
-	Joined      int         `json:"joined,omitempty"`
-	Invited     int         `json:"invited,omitempty"`
-	IsDirect    bool        `json:"direct,omitempty"`
-	IsInvite    bool        `json:"invite,omitempty"`
-	Inviter     id.UserID   `json:"inviter,omitempty"`
-	LastTs      int64       `json:"last_ts,omitempty"`
-	Unread      bool        `json:"unread,omitempty"`
-	Muted       bool        `json:"muted,omitempty"`
-	Pinned      bool        `json:"pinned,omitempty"`
-	OwnReadTs   int64       `json:"own_read_ts,omitempty"`
-	OtherReadTs int64       `json:"other_read_ts,omitempty"`
+	Name     string      `json:"name,omitempty"`
+	Alias    string      `json:"alias,omitempty"`
+	Heroes   []id.UserID `json:"heroes,omitempty"`
+	Joined   int         `json:"joined,omitempty"`
+	Invited  int         `json:"invited,omitempty"`
+	IsDirect bool        `json:"direct,omitempty"`
+	IsInvite bool        `json:"invite,omitempty"`
+	Inviter  id.UserID   `json:"inviter,omitempty"`
+	LastTs   int64       `json:"last_ts,omitempty"`
+	Unread   bool        `json:"unread,omitempty"`
+	Muted    bool        `json:"muted,omitempty"`
+	Pinned   bool        `json:"pinned,omitempty"`
+	Archived bool        `json:"archived,omitempty"` // braids: low-priority tag
+	// braids: "marked as unread" and the pinned messages; SettingsKnown: these
+	// and the tags were read once (gomx_chatsync.go)
+	MarkedUnread  bool         `json:"marked_unread,omitempty"`
+	PinnedMsgs    []id.EventID `json:"pinned_msgs,omitempty"`
+	SettingsKnown bool         `json:"settings_known,omitempty"`
+	OwnReadTs     int64        `json:"own_read_ts,omitempty"`
+	OtherReadTs   int64        `json:"other_read_ts,omitempty"`
 }
 
 // ReactionRef maps a reaction event to its target, needed to handle redaction

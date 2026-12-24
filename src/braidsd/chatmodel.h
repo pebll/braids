@@ -169,10 +169,15 @@ private:
     std::unordered_map<std::string, std::string> fullAvatars; // full-size pictures fetched for the viewer
     std::unordered_map<std::string, std::string> descriptions; // user or chat id -> text ("" none)
     std::unordered_set<std::string> descriptionsRequested;
-    // braids' own mute setting per chat, overrides the messenger's (kept in
-    // <profile>/braids-chats.json)
+    // mute setting made in braids that the messenger does not have (it cannot
+    // be told, or was not reached), overrides the messenger's until that
+    // changes (kept in <profile>/braids-chats.json)
     std::unordered_map<std::string, bool> muted;
-    // chats marked unread in braids, until read (kept with the mute settings)
+    // end of a message's pin (unix ms) by chat and message id, for messengers
+    // whose pins end by themselves (kept with the mute settings)
+    std::map<std::pair<std::string, std::string>, int64_t> pinnedUntil;
+    // chats marked unread, here or in the messenger, until read (kept with the
+    // mute settings)
     std::unordered_set<std::string> markedUnread;
     // "Joined Telegram" messages shown, and the new chats left out of the
     // list while they had only such a message (kept with the mute settings)
@@ -238,6 +243,11 @@ private:
   // unread received messages and group events (joined, left, ...)
   void UnreadCount(AccountState& p_Account, const ChatInfo& p_ChatInfo, int& p_Messages, int& p_Events);
   bool IsMuted(const AccountState& p_Account, const ChatInfo& p_ChatInfo) const;
+  void SendMarkUnread(const std::string& p_AccountId, const std::string& p_ChatId, bool p_IsUnread);
+  void OnMessagePinned(const std::string& p_AccountId, const std::string& p_ChatId, const std::string& p_MsgId,
+                       bool p_IsPinned, int64_t p_PinnedUntil);
+  void UpdatePinned(const std::string& p_AccountId, const std::string& p_ChatId, const std::string& p_MsgId,
+                    bool p_IsPinned);
   void LoadAccountState(const std::string& p_AccountId);
   void SaveAccountState(const std::string& p_AccountId);
 

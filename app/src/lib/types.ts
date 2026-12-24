@@ -20,7 +20,7 @@ export interface Capabilities {
   descriptions: boolean;
   joinChat: boolean;
   createGroup: boolean;
-  editMembers: boolean; // members.add / members.remove (Matrix)
+  editMembers: boolean; // members.add / members.remove
   setDescription: boolean; // chats.setDescription (groups)
   muteChat: boolean;
   polls: boolean;

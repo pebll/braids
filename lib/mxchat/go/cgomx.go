@@ -11,8 +11,8 @@ package main
 // #cgo darwin LDFLAGS: -Wl,-undefined,dynamic_lookup
 // #include <stdlib.h>
 // extern void MxNewContactsNotify(int p_ConnId, char* p_Id, char* p_Name, int p_IsSelf, int p_Notify);
-// extern void MxNewChatsNotify(int p_ConnId, char* p_ChatId, int p_IsUnread, int p_IsMuted, int p_IsPinned, int p_IsInvite, long long p_LastMessageTime);
-// extern void MxNewMessagesNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, char* p_SenderId, char* p_Text, int p_FromMe, char* p_QuotedId, char* p_FileId, char* p_FilePath, int p_FileStatus, long long p_TimeSent, int p_IsRead, int p_IsEdited, int p_Batch, char* p_Poll);
+// extern void MxNewChatsNotify(int p_ConnId, char* p_ChatId, int p_IsUnread, int p_IsMuted, int p_IsPinned, int p_IsArchived, int p_IsInvite, long long p_LastMessageTime);
+// extern void MxNewMessagesNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, char* p_SenderId, char* p_Text, int p_FromMe, char* p_QuotedId, char* p_FileId, char* p_FilePath, int p_FileStatus, long long p_TimeSent, int p_IsRead, int p_IsEdited, int p_IsPinned, int p_Batch, char* p_Poll);
 // extern void MxNewPollNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, char* p_VoterId, char* p_OptionIdsJson, int p_Closed);
 // extern void MxNewMessagesBatchDone(int p_ConnId, char* p_ChatId, char* p_FromMsgId);
 // extern void MxNewMessageStatusNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, int p_IsRead);
@@ -30,6 +30,10 @@ package main
 // extern void MxDeleteChatNotify(int p_ConnId, char* p_ChatId);
 // extern void MxDeleteMessageNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, int p_IsOutgoing);
 // extern void MxUpdateMuteNotify(int p_ConnId, char* p_ChatId, int p_IsMuted);
+// extern void MxUpdateArchivedNotify(int p_ConnId, char* p_ChatId, int p_IsArchived);
+// extern void MxUpdateMarkedUnreadNotify(int p_ConnId, char* p_ChatId, int p_IsMarkedUnread);
+// extern void MxNewMessageIsPinnedNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, int p_IsPinned);
+// extern void MxPinMessageFailedNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, char* p_Error);
 // extern void MxUpdatePinNotify(int p_ConnId, char* p_ChatId, int p_IsPinned, long long p_TimePinned);
 // extern void MxCreateChatNotify(int p_ConnId, char* p_ChatId, int p_Success);
 // extern void MxRecoveryPrompt(int p_ConnId);
@@ -207,6 +211,26 @@ func CMxPinChat(connId int, chatId *C.char, isPinned int) int {
 	return MxPinChat(connId, C.GoString(chatId), isPinned)
 }
 
+//export CMxPinMessage
+func CMxPinMessage(connId int, chatId *C.char, msgId *C.char, isPinned int) int {
+	return MxPinMessage(connId, C.GoString(chatId), C.GoString(msgId), isPinned)
+}
+
+//export CMxArchiveChat
+func CMxArchiveChat(connId int, chatId *C.char, isArchived int) int {
+	return MxArchiveChat(connId, C.GoString(chatId), isArchived)
+}
+
+//export CMxMuteChat
+func CMxMuteChat(connId int, chatId *C.char, isMuted int) int {
+	return MxMuteChat(connId, C.GoString(chatId), isMuted)
+}
+
+//export CMxMarkUnread
+func CMxMarkUnread(connId int, chatId *C.char, isUnread int) int {
+	return MxMarkUnread(connId, C.GoString(chatId), isUnread)
+}
+
 //export CMxSendTyping
 func CMxSendTyping(connId int, chatId *C.char, isTyping int) int {
 	return MxSendTyping(connId, C.GoString(chatId), isTyping)
@@ -293,12 +317,12 @@ func CMxNewContactsNotify(connId int, userId string, name string, isSelf int, no
 	C.MxNewContactsNotify(C.int(connId), C.CString(userId), C.CString(name), C.int(isSelf), C.int(notify))
 }
 
-func CMxNewChatsNotify(connId int, chatId string, isUnread int, isMuted int, isPinned int, isInvite int, lastMessageTime int64) {
-	C.MxNewChatsNotify(C.int(connId), C.CString(chatId), C.int(isUnread), C.int(isMuted), C.int(isPinned), C.int(isInvite), C.longlong(lastMessageTime))
+func CMxNewChatsNotify(connId int, chatId string, isUnread int, isMuted int, isPinned int, isArchived int, isInvite int, lastMessageTime int64) {
+	C.MxNewChatsNotify(C.int(connId), C.CString(chatId), C.int(isUnread), C.int(isMuted), C.int(isPinned), C.int(isArchived), C.int(isInvite), C.longlong(lastMessageTime))
 }
 
-func CMxNewMessagesNotify(connId int, chatId string, msgId string, senderId string, text string, fromMe int, quotedId string, fileId string, filePath string, fileStatus int, timeSent int64, isRead int, isEdited int, batch int, poll string) {
-	C.MxNewMessagesNotify(C.int(connId), C.CString(chatId), C.CString(msgId), C.CString(senderId), C.CString(text), C.int(fromMe), C.CString(quotedId), C.CString(fileId), C.CString(filePath), C.int(fileStatus), C.longlong(timeSent), C.int(isRead), C.int(isEdited), C.int(batch), C.CString(poll))
+func CMxNewMessagesNotify(connId int, chatId string, msgId string, senderId string, text string, fromMe int, quotedId string, fileId string, filePath string, fileStatus int, timeSent int64, isRead int, isEdited int, isPinned int, batch int, poll string) {
+	C.MxNewMessagesNotify(C.int(connId), C.CString(chatId), C.CString(msgId), C.CString(senderId), C.CString(text), C.int(fromMe), C.CString(quotedId), C.CString(fileId), C.CString(filePath), C.int(fileStatus), C.longlong(timeSent), C.int(isRead), C.int(isEdited), C.int(isPinned), C.int(batch), C.CString(poll))
 }
 
 func CMxNewPollNotify(connId int, chatId string, msgId string, voterId string, optionIdsJson string, closed int) {
@@ -373,6 +397,22 @@ func CMxDeleteMessageNotify(connId int, chatId string, msgId string, isOutgoing 
 
 func CMxUpdateMuteNotify(connId int, chatId string, isMuted int) {
 	C.MxUpdateMuteNotify(C.int(connId), C.CString(chatId), C.int(isMuted))
+}
+
+func CMxUpdateArchivedNotify(connId int, chatId string, isArchived int) {
+	C.MxUpdateArchivedNotify(C.int(connId), C.CString(chatId), C.int(isArchived))
+}
+
+func CMxUpdateMarkedUnreadNotify(connId int, chatId string, isMarkedUnread int) {
+	C.MxUpdateMarkedUnreadNotify(C.int(connId), C.CString(chatId), C.int(isMarkedUnread))
+}
+
+func CMxNewMessageIsPinnedNotify(connId int, chatId string, msgId string, isPinned int) {
+	C.MxNewMessageIsPinnedNotify(C.int(connId), C.CString(chatId), C.CString(msgId), C.int(isPinned))
+}
+
+func CMxPinMessageFailedNotify(connId int, chatId string, msgId string, err string) {
+	C.MxPinMessageFailedNotify(C.int(connId), C.CString(chatId), C.CString(msgId), C.CString(err))
 }
 
 func CMxUpdatePinNotify(connId int, chatId string, isPinned int, timePinned int64) {

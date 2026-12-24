@@ -43,7 +43,7 @@ endif()
 # Build Go library / C archive
 set(TARGET cgosg)
 set(GOPATH ${OUTPUT_DIR})
-set(SRCS gosg.go cgosg.go go.mod go.sum)
+file(GLOB SRCS *.go go.mod go.sum)
 file(GLOB_RECURSE EXT_SRCS ext/*.go)
 list(APPEND SRCS ${EXT_SRCS})
 set(LIB "libcgosg${LIBSUFFIX}")
@@ -52,6 +52,7 @@ set(LIB "libcgosg${LIBSUFFIX}")
 # LIBSIGNAL_FFI_DIR / LIBSIGNAL_FFI_FILE here and LIBSIGNAL_FFI_PATH in the
 # parent scope. Shared with lib/gostat (combined WhatsApp+Signal c-archive).
 include(${CMAKE_CURRENT_SOURCE_DIR}/libsignal.cmake)
+set(LIBSIGNAL_TEST_DIR ${LIBSIGNAL_FFI_DIR} CACHE INTERNAL "for the Go tests")
 
 add_custom_command(OUTPUT ${OUTPUT_DIR}/${LIB}
   DEPENDS ${SRCS}

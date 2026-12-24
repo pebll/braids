@@ -6,7 +6,19 @@ release workflow publishes the section of a version as its release notes.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-24
+
 ### New
+- Add and remove group members in Telegram, WhatsApp and Signal groups too,
+  where your rights in the group allow it (group info → Members).
+- Signal: join a group by its link (https://signal.group/#…), from
+  "Join a group" or by clicking the link in a message. Where an admin has to
+  approve new members, braids asks to join and says so (Telegram too).
+- Pin messages in WhatsApp, Signal and Matrix too, for everyone in the chat,
+  and see what others pinned. WhatsApp ends every pin after some time: braids
+  pins for 30 days, the longest it allows.
+- Matrix: archive chats. They get Element's "low priority", and chats with it
+  show as archived in braids.
 - Polls: the preset "Find a date" makes the options from a sentence ("Every
   Sat, Sun at 18:00 for the next 3 weeks"), with "I can’t on any of these
   dates" and "I’m not interested" as extra answers. (#84)
@@ -15,11 +27,16 @@ release workflow publishes the section of a version as its release notes.
   has no such thing for its normal chats. (#82)
 
 ### Changed
+- Muting a chat and "Mark as unread" now also apply in your other Telegram,
+  WhatsApp and Matrix apps, and the other way round. Chats muted in braids
+  before stay muted, in braids only, until you change them. Signal follows the
+  phone's mute, but braids can't set it there.
 - Someone joining or leaving a group no longer moves the chat up or marks it
   as new; the event still shows in the chat. Settings → Notifications →
   "Group events count as new" brings the old behavior back. (#78)
 
 ### Fixed
+- Matrix: a room muted in Element became unmuted in braids after a restart.
 - Matrix: after sleep or a network change, messages took minutes to send or
   failed, because braids kept using the dead connection. It now notices and
   opens a new one, and tries a message again before giving up. (#79)

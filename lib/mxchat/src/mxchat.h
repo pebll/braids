@@ -104,11 +104,11 @@ private:
 
 extern "C" {
 void MxNewContactsNotify(int p_ConnId, char* p_Id, char* p_Name, int p_IsSelf, int p_Notify);
-void MxNewChatsNotify(int p_ConnId, char* p_ChatId, int p_IsUnread, int p_IsMuted, int p_IsPinned, int p_IsInvite,
-                      long long p_LastMessageTime);
+void MxNewChatsNotify(int p_ConnId, char* p_ChatId, int p_IsUnread, int p_IsMuted, int p_IsPinned, int p_IsArchived,
+                      int p_IsInvite, long long p_LastMessageTime);
 void MxNewMessagesNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, char* p_SenderId, char* p_Text, int p_FromMe,
                          char* p_QuotedId, char* p_FileId, char* p_FilePath, int p_FileStatus, long long p_TimeSent,
-                         int p_IsRead, int p_IsEdited, int p_Batch, char* p_Poll);
+                         int p_IsRead, int p_IsEdited, int p_IsPinned, int p_Batch, char* p_Poll);
 void MxNewPollNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, char* p_VoterId, char* p_OptionIdsJson,
                      int p_Closed);
 void MxNewMessagesBatchDone(int p_ConnId, char* p_ChatId, char* p_FromMsgId);
@@ -129,6 +129,10 @@ void MxSetDescriptionNotify(int p_ConnId, char* p_ChatId, char* p_Description, i
 void MxDeleteChatNotify(int p_ConnId, char* p_ChatId);
 void MxDeleteMessageNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, int p_IsOutgoing);
 void MxUpdateMuteNotify(int p_ConnId, char* p_ChatId, int p_IsMuted);
+void MxUpdateArchivedNotify(int p_ConnId, char* p_ChatId, int p_IsArchived);
+void MxUpdateMarkedUnreadNotify(int p_ConnId, char* p_ChatId, int p_IsMarkedUnread);
+void MxNewMessageIsPinnedNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, int p_IsPinned);
+void MxPinMessageFailedNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, char* p_Error);
 void MxUpdatePinNotify(int p_ConnId, char* p_ChatId, int p_IsPinned, long long p_TimePinned);
 void MxCreateChatNotify(int p_ConnId, char* p_ChatId, int p_Success);
 void MxRecoveryPrompt(int p_ConnId);
