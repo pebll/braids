@@ -305,6 +305,9 @@ public:
   // braids: number of unread received messages per chat (after the last
   // own or read one)
   static std::map<std::string, int> GetUnreadCountsSync(const std::string& p_ProfileId);
+  // braids: the last message that is not a group event ("[Joined]" etc.), of
+  // the chats with newer group events
+  static std::map<std::string, ChatMessage> GetLastBeforeEventsSync(const std::string& p_ProfileId);
   static void FindMessage(const std::string& p_ProfileId, const std::string& p_ChatId, const std::string& p_FromMsgId,
                           const std::string& p_LastMsgId, const std::string& p_FindText,
                           const std::string& p_FindMsgId, bool p_FindPinned);

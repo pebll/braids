@@ -83,6 +83,17 @@ export interface Toast {
 
 export type Filter = { kind: 'all' } | { kind: 'unread' } | { kind: 'favorites' } | { kind: 'archived' } | { kind: 'account'; accountId: string };
 
+const DRAFTS = 'braids.drafts.v1';
+
+function loadDrafts(): Record<string, string> {
+  try {
+    const saved = JSON.parse(localStorage.getItem(DRAFTS) ?? '{}');
+    return Object.fromEntries(Object.entries(saved).filter(([, v]) => typeof v === 'string')) as Record<string, string>;
+  } catch {
+    return {};
+  }
+}
+
 class Store {
   // daemon
   connected = $state(false);
@@ -114,7 +125,7 @@ class Store {
   current = $state(''); // chat key
   filter = $state<Filter>({ kind: 'all' });
   search = $state('');
-  drafts = $state<Record<string, string>>({});
+  drafts = $state<Record<string, string>>(loadDrafts());
   toasts = $state<Toast[]>([]);
   wizardSetupId = $state(''); // open add-account wizard ('' closed, 'new' choosing protocol)
   // first start: the messengers chosen on the welcome screen, logged in to
@@ -155,7 +166,7 @@ class Store {
       // the open chat stays in Unread while it is read
       .filter((c) => this.inFolder(c, f) || (f.kind === 'unread' && this.accounts[c.accountId] && this.category(c) !== 'archived' && chatKey(c.accountId, c.id) === this.current))
       .filter((c) => !q || this.chatName(c).toLowerCase().includes(q))
-      .sort((a, b) => fav(b) - fav(a) || b.lastActivity - a.lastActivity);
+      .sort((a, b) => fav(b) - fav(a) || this.activity(b) - this.activity(a));
   }
 
   // Whether a chat belongs to a folder (sidebar item)
@@ -192,6 +203,42 @@ class Store {
     if (c.isSelf || !(c.name || c.id)) return false;
     if (this.accounts[accountId]?.protocol === 'Matrix') return c.id.startsWith('@');
     return !this.chats[chatKey(accountId, c.id)]?.isGroup;
+  }
+
+  // Unsent text of a chat, kept over restarts (#83)
+  setDraft(key: string, text: string) {
+    if (!key || (this.drafts[key] ?? '') === (text.trim() ? text : '')) return;
+    if (text.trim()) this.drafts[key] = text;
+    else delete this.drafts[key];
+    this.saveDrafts();
+  }
+
+  private saveDrafts() {
+    try {
+      localStorage.setItem(DRAFTS, JSON.stringify(this.drafts));
+    } catch {
+      // storage unavailable: drafts last for this session
+    }
+  }
+
+  // The newest messages are group events (joined, left, ...) and the setting
+  // keeps those quiet: the chat stays where its last message put it (#78)
+  quietEvents(c: Chat): boolean {
+    return !settings.groupEvents && !!c.lastUserMessage;
+  }
+
+  // the time and message the chat list goes by
+  activity(c: Chat): number {
+    return this.quietEvents(c) ? c.lastUserMessage!.time : c.lastActivity;
+  }
+
+  shownMessage(c: Chat): Message | null {
+    return this.quietEvents(c) ? c.lastUserMessage! : c.lastMessage;
+  }
+
+  // unread as shown: not for quiet group events
+  isUnread(c: Chat): boolean {
+    return c.isUnread && !(this.quietEvents(c) && this.eventsOnly(c));
   }
 
   // only group events (joined, left, ...) are new: shown grey, not counted
@@ -808,6 +855,10 @@ class Store {
     for (const key of Object.keys(this.avatars)) {
       if (splitKey(key)[0] === accountId) delete this.avatars[key];
     }
+    for (const key of Object.keys(this.drafts)) {
+      if (splitKey(key)[0] === accountId) delete this.drafts[key];
+    }
+    this.saveDrafts();
     for (const key of Object.keys(this.descriptions)) {
       if (splitKey(key)[0] === accountId) delete this.descriptions[key];
     }

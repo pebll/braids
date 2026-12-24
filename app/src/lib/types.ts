@@ -99,6 +99,7 @@ export interface Message {
   reactions: { counts: Record<string, number>; senders: Record<string, string>; own: string };
   mentions: Record<string, string>;
   link: string;
+  isSecurityNotice?: boolean; // system message: the contact's security number changed (#82)
   system: string; // group event ("joined", "added Pam"), shown as a line; '' for messages
   poll: Poll | null;
   // a call (#51): status answered, missed, declined, cancelled, failed or
@@ -123,6 +124,9 @@ export interface Chat {
   isArchived: boolean;
   lastActivity: number;
   lastMessage: Message | null;
+  // the last message before newer group events (joined, left, ...); null when
+  // lastMessage is not one, or none is known
+  lastUserMessage?: Message | null;
   typing: string[];
 }
 

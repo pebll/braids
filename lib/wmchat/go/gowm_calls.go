@@ -40,10 +40,10 @@ var (
 
 const wmCallPrefix = "call:"
 
-// IsLocalCallMsgId: a call message made here, unknown to WhatsApp (no read
+// IsLocalCallMsgId: a call message or security notice made here, unknown to WhatsApp (no read
 // receipts, reactions or deletes are sent for it)
 func IsLocalCallMsgId(msgId string) bool {
-	return strings.HasPrefix(msgId, wmCallPrefix)
+	return strings.HasPrefix(msgId, wmCallPrefix) || strings.HasPrefix(msgId, wmSecurityPrefix)
 }
 
 func wmCallKey(connId int, callId string) string {

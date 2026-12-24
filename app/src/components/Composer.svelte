@@ -6,11 +6,11 @@
   braids is distributed under the GNU AGPL v3 license, see LICENSE for details.
 
   Message input: reply / edit banner, attachments (picker, paste, drop),
-  emoji, Enter to send. Drafts are kept per chat.
+  emoji, Enter to send. Drafts are kept per chat, also over a restart.
 -->
 <script lang="ts">
   import { ChartColumnBig, File as FileIcon, LoaderCircle, Mic, Paperclip, Pencil, Play, Reply, SendHorizontal, Smile, Trash2, X } from '@lucide/svelte';
-  import { onDestroy, tick } from 'svelte';
+  import { onDestroy, tick, untrack } from 'svelte';
   import * as api from '../lib/api';
   import { mediaSrc } from '../lib/media';
   import { editLastOwnMessage } from '../lib/actions';
@@ -117,11 +117,10 @@
     });
   }
 
-  // load / save the draft when the chat changes
+  // load the draft when the chat changes
   $effect(() => {
     const key = chatKey;
     if (key !== loadedKey) {
-      if (loadedKey) saveDraft(loadedKey);
       loadedKey = key;
       text = store.drafts[key] ?? '';
       attachments = [];
@@ -140,10 +139,18 @@
     if (ui.focusComposer) tick().then(() => textarea?.focus());
   });
 
-  // entering edit mode puts the message text into the composer
+  // entering edit mode puts the message text into the composer, leaving it
+  // brings the draft back
+  let editing = false;
   $effect(() => {
     const m = ui.edit;
+    if (!m && editing) {
+      editing = false;
+      text = untrack(() => store.drafts[chatKey] ?? '');
+      tick().then(resize);
+    }
     if (m) {
+      editing = true;
       text = internalToMarkdown(m.text, settings.emphasis);
       tick().then(() => {
         resize();
@@ -153,11 +160,13 @@
     }
   });
 
-  function saveDraft(key: string) {
-    const t = ui.edit ? '' : text.trim();
-    if (t) store.drafts[key] = text;
-    else delete store.drafts[key];
-  }
+  // The draft is saved as it is typed: the composer also goes away without a
+  // chat change (chat closed, messages selected) or at any time (quit) (#83).
+  // After the effects above, which set the text of another chat or message.
+  $effect(() => {
+    const draft = text;
+    if (!ui.edit) untrack(() => store.setDraft(loadedKey, draft));
+  });
 
   function resize() {
     if (!textarea) return;
@@ -273,12 +282,16 @@
     const body = markdownToInternal(text.trim(), settings.emphasis);
     if (sending || (!body && !attachments.length)) return;
     sending = true;
+    const key = chatKey;
     try {
       if (ui.edit) {
-        if (body && body !== ui.edit.text) {
-          await api.call('messages.edit', { accountId, chatId, msgId: ui.edit.id, text: body });
+        const m = ui.edit;
+        if (body && body !== m.text) {
+          await api.call('messages.edit', { accountId, chatId, msgId: m.id, text: body });
         }
-        ui.edit = null;
+        // the draft comes back (unless another chat or message is open by now)
+        if (ui.edit === m) ui.edit = null;
+        return;
       } else {
         const quote = quoteParams();
         if (attachments.length) {
@@ -289,12 +302,17 @@
         } else {
           await api.call('messages.send', { accountId, chatId, text: body, ...quote });
         }
+        // another chat opened meanwhile: its text and reply stay
+        if (key !== chatKey) {
+          store.setDraft(key, '');
+          return;
+        }
         ui.reply = null;
         ui.replyPrivately = '';
       }
       text = '';
       attachments = [];
-      delete store.drafts[chatKey];
+      store.setDraft(key, '');
       clearTimeout(typingStopTimer);
       if (lastTypingSent) {
         lastTypingSent = 0;
@@ -352,8 +370,6 @@
       if (emojiOpen) emojiOpen = false;
       else if (ui.edit) {
         ui.edit = null;
-        text = '';
-        tick().then(resize);
       } else if (ui.reply) ui.reply = null;
       else textarea?.blur();
     } else if (e.key === 'ArrowUp' && !(e.altKey || e.ctrlKey || e.metaKey) && !text && !attachments.length) {
@@ -418,7 +434,7 @@
         <div class="ctx-text">{store.previewText(m)}</div>
       </div>
       <button class="icon-btn sm" aria-label={ui.edit ? 'Cancel edit' : 'Cancel reply'} title="Cancel (Esc)"
-        onclick={() => { if (ui.edit) { ui.edit = null; text = ''; } ui.reply = null; textarea?.focus(); }}>
+        onclick={() => { ui.edit = null; ui.reply = null; textarea?.focus(); }}>
         <X size={17} />
       </button>
     </div>

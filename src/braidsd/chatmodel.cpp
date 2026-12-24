@@ -153,6 +153,8 @@ static std::string SystemText(const ChatMessage& p_ChatMessage)
     { "Enabled announcements only", "allowed only admins to send messages" },
     { "Disabled announcements only", "allowed all members to send messages" },
     { "GroupUpdate", "updated the group" },
+    { "ExpirationTimerUpdate", "changed the disappearing messages timer" },
+    { "Security number changed", "security number changed" },
   };
   static const std::vector<std::pair<std::string, std::string>> s_Prefix = {
     { "Added ", "added " },
@@ -205,6 +207,18 @@ static std::string SystemText(const ChatMessage& p_ChatMessage)
   }
 
   return StrUtil::Join(phrases, "; ");
+}
+
+// The contact's encryption identity changed: a new phone, a reinstalled app,
+// or someone else (#82). A system message, but not a quiet group event.
+static bool IsSecurityNotice(const ChatMessage& p_ChatMessage)
+{
+  return p_ChatMessage.fileInfo.empty() && (p_ChatMessage.text == "[Security number changed]");
+}
+
+static bool IsQuietEvent(const ChatMessage& p_ChatMessage)
+{
+  return !IsSecurityNotice(p_ChatMessage) && !SystemText(p_ChatMessage).empty();
 }
 
 // Calls arrive from the protocols as "[Call:<voice|video|call>:<status>:<seconds>]"
@@ -755,11 +769,13 @@ void ChatModel::OnServiceMessage(std::shared_ptr<ServiceMessage> p_ServiceMessag
         {
           // counted in the background: a large history must not hold up the API
           auto counts = std::make_shared<std::map<std::string, int>>();
-          auto work = [accountId, counts]()
+          auto lastUser = std::make_shared<std::map<std::string, ChatMessage>>();
+          auto work = [accountId, counts, lastUser]()
           {
             *counts = MessageCache::GetUnreadCountsSync(accountId);
+            *lastUser = MessageCache::GetLastBeforeEventsSync(accountId);
           };
-          auto done = [this, accountId, counts]()
+          auto done = [this, accountId, counts, lastUser]()
           {
             auto ait = m_Accounts.find(accountId);
             if (ait == m_Accounts.end()) return; // removed meanwhile
@@ -770,6 +786,15 @@ void ChatModel::OnServiceMessage(std::shared_ptr<ServiceMessage> p_ServiceMessag
               if (ait->second.chatInfos.count(unread.first))
               {
                 MarkChatDirty(accountId, unread.first);
+              }
+            }
+
+            ait->second.cachedLastUser = *lastUser;
+            for (const auto& last : *lastUser)
+            {
+              if (ait->second.chatInfos.count(last.first))
+              {
+                MarkChatDirty(accountId, last.first);
               }
             }
 
@@ -871,6 +896,12 @@ void ChatModel::OnServiceMessage(std::shared_ptr<ServiceMessage> p_ServiceMessag
         const std::string& chatId = deleteMessageNotify->chatId;
         const std::string& msgId = deleteMessageNotify->msgId;
         account.chats[chatId].messages.erase(msgId);
+        auto lit = account.cachedLastUser.find(chatId);
+        if ((lit != account.cachedLastUser.end()) && (lit->second.id == msgId))
+        {
+          account.cachedLastUser.erase(lit);
+        }
+
         Emit("message.removed", json{ { "accountId", accountId }, { "chatId", chatId }, { "msgId", msgId } });
         UpdateChatFromMessages(accountId, chatId);
       }
@@ -1383,6 +1414,13 @@ void ChatModel::OnNewMessages(const std::string& p_AccountId, std::shared_ptr<Ne
   ChatState& chat = account.chats[chatId];
   const bool isPage = p_Notify->sequence || p_Notify->cached;
 
+  // a security notice is for chats there are, it does not make one (#82)
+  if (!isPage && !account.chatInfos.count(chatId) && !p_Notify->chatMessages.empty() &&
+      std::all_of(p_Notify->chatMessages.begin(), p_Notify->chatMessages.end(), IsSecurityNotice))
+  {
+    return;
+  }
+
   // history pages requested through the api are delivered in the reply, not as events
   bool hasPendingPage = false;
   if (isPage)
@@ -1535,7 +1573,8 @@ void ChatModel::OnNewMessages(const std::string& p_AccountId, std::shared_ptr<Ne
   }
 }
 
-const ChatMessage* ChatModel::GetLastMessage(const std::string& p_AccountId, const std::string& p_ChatId)
+const ChatMessage* ChatModel::GetLastMessage(const std::string& p_AccountId, const std::string& p_ChatId,
+                                             bool p_SkipEvents /*= false*/)
 {
   const ChatMessage* last = nullptr;
   const auto& messages = m_Accounts[p_AccountId].chats[p_ChatId].messages;
@@ -1543,6 +1582,8 @@ const ChatMessage* ChatModel::GetLastMessage(const std::string& p_AccountId, con
   {
     const ChatMessage& chatMessage = message.second;
     if (chatMessage.timeSent == s_SponsoredTime) continue; // skip sponsored messages
+
+    if (p_SkipEvents && IsQuietEvent(chatMessage)) continue;
 
     if ((last == nullptr) || (chatMessage.timeSent > last->timeSent) ||
         ((chatMessage.timeSent == last->timeSent) && (chatMessage.id > last->id)))
@@ -2668,10 +2709,18 @@ void ChatModel::MarkRead(const std::string& p_AccountId, const std::string& p_Ch
     return p_Lhs->timeSent < p_Rhs->timeSent;
   });
 
+  // the messenger does not know security notices: the last message before
+  // them is marked too
+  size_t lastKnown = unread.size();
+  for (size_t i = 0; i < unread.size(); ++i)
+  {
+    if (!IsSecurityNotice(*unread[i])) lastKnown = i;
+  }
+
   for (size_t i = 0; i < unread.size(); ++i)
   {
     ChatMessage* chatMessage = unread[i];
-    const bool isLast = ((i + 1) == unread.size());
+    const bool isLast = ((i + 1) == unread.size()) || (i == lastKnown);
     if (perMessage || isLast)
     {
       std::shared_ptr<MarkMessageReadRequest> markMessageReadRequest = std::make_shared<MarkMessageReadRequest>();
@@ -3449,6 +3498,21 @@ json ChatModel::ChatToJson(const std::string& p_AccountId, const ChatInfo& p_Cha
 
   const ChatMessage* lastMessage = GetLastMessage(p_AccountId, p_ChatInfo.id);
   int64_t lastActivity = (lastMessage != nullptr) ? lastMessage->timeSent : p_ChatInfo.lastMessageTime;
+
+  // newer group events (joined, left, ...): the last message before them, so
+  // that the app can leave the chat where it was (#78)
+  const ChatMessage* lastUserMessage = nullptr;
+  if ((lastMessage != nullptr) && IsQuietEvent(*lastMessage))
+  {
+    lastUserMessage = GetLastMessage(p_AccountId, p_ChatInfo.id, true /*p_SkipEvents*/);
+    auto lit = account.cachedLastUser.find(p_ChatInfo.id);
+    if ((lit != account.cachedLastUser.end()) &&
+        ((lastUserMessage == nullptr) || (lit->second.timeSent > lastUserMessage->timeSent)))
+    {
+      lastUserMessage = &lit->second;
+    }
+  }
+
   if (lastActivity == s_SponsoredTime)
   {
     lastActivity = -1;
@@ -3469,6 +3533,8 @@ json ChatModel::ChatToJson(const std::string& p_AccountId, const ChatInfo& p_Cha
     { "isInvite", p_ChatInfo.isInvite },
     { "lastActivity", lastActivity },
     { "lastMessage", (lastMessage != nullptr) ? MessageToJson(p_AccountId, p_ChatInfo.id, *lastMessage) : json() },
+    { "lastUserMessage", (lastUserMessage != nullptr) ? MessageToJson(p_AccountId, p_ChatInfo.id, *lastUserMessage)
+                                                      : json() },
     { "typing", typing },
   };
 }
@@ -3698,6 +3764,7 @@ json ChatModel::MessageToJson(const std::string& p_AccountId, const std::string&
     { "reactions", json{ { "counts", counts }, { "senders", senders }, { "own", ownReaction } } },
     { "mentions", mentions },
     { "system", SystemText(p_ChatMessage) },
+    { "isSecurityNotice", IsSecurityNotice(p_ChatMessage) },
     { "link", p_ChatMessage.link },
     { "poll", PollToJson(p_AccountId, p_ChatMessage) },
     { "call", CallToJson(p_ChatMessage) },

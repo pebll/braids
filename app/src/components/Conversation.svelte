@@ -11,7 +11,7 @@
   revealed while scrolling up), so long chats stay fast.
 -->
 <script lang="ts">
-  import { ArrowDown, ChevronLeft, ChevronUp, EllipsisVertical, Lock, PanelRight, PhoneIncoming, PhoneMissed, PhoneOutgoing, Pin, Plus, Search, Upload, Video, X } from '@lucide/svelte';
+  import { ArrowDown, ChevronLeft, ChevronUp, EllipsisVertical, Lock, PanelRight, PhoneIncoming, PhoneMissed, PhoneOutgoing, Pin, Plus, Search, ShieldAlert, Upload, Video, X } from '@lucide/svelte';
   import { errorTopic, openHelp } from '../lib/help';
   import { onDestroy, onMount, tick, untrack } from 'svelte';
   import { chatMenu } from '../lib/actions';
@@ -517,6 +517,11 @@
               <div class="call-line" class:missed={isMissedCall(m)} class:own={m.isOutgoing} data-msg-id={m.id} title={new Date(m.time).toLocaleString()}>
                 <span class="call-chip">{#if m.call.kind === 'video'}<Video size={15} />{:else if isMissedCall(m)}<PhoneMissed size={15} />{:else if m.isOutgoing}<PhoneOutgoing size={15} />{:else}<PhoneIncoming size={15} />{/if}{callText(m)}<small>{timeOfDay(m.time)}</small></span>
               </div>
+            {:else if m.isSecurityNotice}
+              <!-- the contact's encryption identity changed (#82) -->
+              <div class="call-line notice" data-msg-id={m.id} title={new Date(m.time).toLocaleString()}>
+                <span class="call-chip security"><ShieldAlert size={15} /><span>Your security number with {store.senderName(m)} changed. Usually this is a new phone or a reinstalled app; if a message seems odd, check with them another way.</span><small>{timeOfDay(m.time)}</small></span>
+              </div>
             {:else if m.system}
               <!-- group events (joined, left, renamed): a line, not a bubble -->
               <div class="system-line" data-msg-id={m.id} title={new Date(m.time).toLocaleString()}>{store.systemLine(m)}</div>
@@ -621,6 +626,10 @@
   .call-line.own { justify-content: flex-end; }
   .call-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); font-size: 13px; color: var(--text-2); }
   .call-chip small { color: var(--text-muted); font-size: 11px; }
+  .call-line.notice { justify-content: center; }
+  .call-chip.security small { white-space: nowrap; }
+  .call-chip.security { max-width: 520px; border-radius: 14px; line-height: 18px; }
+  .call-chip.security :global(svg) { flex-shrink: 0; color: var(--accent); }
   .call-line.missed .call-chip { color: var(--danger); border-color: var(--danger-soft); }
   .system-line { text-align: center; font-size: 12px; color: var(--text-muted); padding: 6px 24px; overflow-wrap: anywhere; }
   .unread-marker { display: flex; align-items: center; gap: 10px; padding: 8px 0; }

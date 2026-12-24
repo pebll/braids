@@ -15,7 +15,7 @@ import { openLightbox, ui, type MenuItem } from './ui.svelte';
 
 export function chatMenu(c: Chat): MenuItem[] {
   const items: MenuItem[] = [];
-  if (c.isUnread) {
+  if (store.isUnread(c)) {
     items.push({
       label: 'Mark as read',
       icon: MailCheck,

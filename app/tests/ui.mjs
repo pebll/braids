@@ -350,6 +350,31 @@ try {
   check((await page.getByRole('option', { name: /The Office/ }).textContent()).includes('Draft:'), 'draft shown in chat list');
   await page.getByRole('option', { name: /The Office/ }).click();
   check((await composer.inputValue()) === 'unsent words', 'draft restored');
+
+  // ... an edit, closing the chat (here by switching folders) and a restart (#83)
+  await composer.fill('');
+  await composer.fill('to be edited');
+  await composer.press('Enter');
+  await page.locator('.msg.own', { hasText: 'to be edited' }).last().waitFor();
+  await composer.press('ArrowUp');
+  await page.getByRole('button', { name: 'Cancel edit' }).waitFor();
+  await page.keyboard.press('Escape');
+  check((await composer.inputValue()) === '', 'cancelled edit leaves an empty field');
+  await composer.fill('unsent words');
+  await page.locator('.msg.own', { hasText: 'to be edited' }).last().click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Edit' }).click();
+  await page.getByRole('button', { name: 'Cancel edit' }).waitFor();
+  await composer.press('Enter');
+  await page.getByRole('button', { name: 'Cancel edit' }).waitFor({ state: 'detached' });
+  check((await composer.inputValue()) === 'unsent words', 'draft back after an edit');
+  await page.locator('.sidebar .item', { hasText: 'Archive' }).click();
+  await composer.waitFor({ state: 'detached' });
+  await page.locator('.sidebar .item', { hasText: 'All chats' }).click();
+  await page.getByRole('option', { name: /The Office/ }).click();
+  check((await composer.inputValue()) === 'unsent words', 'draft restored after the chat was closed');
+  await page.reload();
+  await page.getByRole('option', { name: /The Office/ }).click();
+  check((await composer.inputValue()) === 'unsent words', 'draft restored after a restart');
   await composer.fill('');
 
   // images: a sent photo is shown inline (the type is guessed from the extension)
@@ -620,9 +645,20 @@ try {
   await page.keyboard.press('Escape');
   // only a group event new (Angela joined): grey, not bold, not counted
   const partyRow = page.locator('.chatlist .row', { has: page.locator('.name', { hasText: /^Party Planning$/ }) });
+  // when the setting says so; by default nothing shows (#78)
+  check(!(await partyRow.locator('.unread-count').count()) && (await partyRow.textContent()).includes('Streamers are fine.'),
+    'group event only: nothing new, the last message in the preview');
+  const groupEventsSwitch = async () => {
+    await page.locator('.sidebar').getByRole('button', { name: 'Settings' }).click();
+    await page.getByRole('button', { name: 'Notifications', exact: true }).click();
+    await page.getByRole('switch', { name: 'Group events count as new' }).click();
+    await page.keyboard.press('Escape');
+  };
+  await groupEventsSwitch();
   check(await partyRow.locator('.unread-count.muted').textContent() === '1', 'group event only: grey count');
   check(!(await partyRow.getAttribute('class')).includes('unread'), 'group event only: row not bold');
   check((await partyRow.textContent()).includes('Angela joined'), 'group event in the preview');
+  await groupEventsSwitch();
 
   // mark as unread: a count of one until opened
   const pamRow2 = page.locator('.chatlist .row', { has: page.locator('.name', { hasText: /^Pam$/ }) });
@@ -1332,6 +1368,68 @@ try {
   await page.locator('main.conv header', { hasText: 'Road trip' }).waitFor();
   check(await page.getByRole('option', { name: /Road trip/ }).count() === 1, 'new group created and opened');
   await shot('new-group');
+
+  // group events stay quiet, unless the setting says otherwise (#78)
+  {
+    const names = () => page.locator('.chatlist .row .name').allTextContents();
+    const tripBox = page.getByRole('textbox', { name: 'Message' });
+    const order = await names();
+    await tripBox.fill('/leave Party Planning_0');
+    await tripBox.press('Enter');
+    await page.waitForTimeout(700);
+    const party = partyRow;
+    check((await names()).indexOf('Party Planning') === order.indexOf('Party Planning') && !(await party.locator('.unread-count').count())
+      && !(await party.textContent()).includes('left'), 'someone left: the chat stays put, nothing new');
+    const toggleEvents = async () => {
+      await page.evaluate(() => {
+        const s = JSON.parse(localStorage.getItem('braids.settings.v1'));
+        localStorage.setItem('braids.settings.v1', JSON.stringify({ ...s, groupEvents: !s.groupEvents }));
+      });
+      await page.reload();
+      await page.getByRole('option', { name: /Road trip/ }).click();
+    };
+    await toggleEvents();
+    await party.locator('.unread-count').waitFor();
+    check((await names()).indexOf('Party Planning') <= 1 && (await party.textContent()).includes('left'), 'group events count as new when set');
+    await toggleEvents();
+
+    // a contact's security number changed (#82)
+    await tripBox.fill('/security Jim_0');
+    await tripBox.press('Enter');
+    await page.waitForTimeout(500);
+    await page.getByRole('option', { name: /Jim/ }).first().click();
+    await page.locator('.security', { hasText: 'Your security number with Jim changed' }).waitFor();
+    check(true, 'security notice in the chat');
+    await shot('security-notice');
+    await page.getByRole('option', { name: /Road trip/ }).click();
+  }
+
+  // the poll preset "Find a date" (#84)
+  {
+    await page.getByRole('button', { name: 'New poll' }).click();
+    const d = page.getByRole('dialog', { name: 'New poll' });
+    await d.getByRole('button', { name: 'Find a date' }).click();
+    const values = async () => (await d.locator('.opt input').evaluateAll((l) => l.map((i) => i.value))).filter(Boolean);
+    const list = await values();
+    check(list.length >= 6 && list.length <= 7 && /^(Sat|Sun)/.test(list[0]) && list.at(-1) === 'I can’t on any of these dates'
+      && await d.getByLabel('Allow multiple answers').isChecked(), `poll preset: weekends for three weeks (${list.length} options)`);
+    await shot('poll-dates');
+    await d.getByLabel('Weeks').fill('9');
+    await d.getByText('Too many dates').waitFor();
+    check(await d.getByRole('button', { name: 'Send poll' }).isDisabled(), 'poll preset: too many dates cannot be sent');
+    await d.getByLabel('Period').selectOption('dates');
+    await d.getByLabel('From').fill('2099-01-05'); // a Monday
+    await d.getByLabel('To', { exact: true }).fill('2099-01-11');
+    await d.getByRole('button', { name: 'Add a time' }).click();
+    await d.getByLabel('Include “I’m not interested”').check();
+    const range = await values();
+    check(range.length === 6 && range[0].startsWith('Sat') && range[2].startsWith('Sun') && range.at(-1) === 'I’m not interested',
+      `poll preset: two days at two times (${range.join(' | ')})`);
+    await d.getByRole('button', { name: 'Send poll' }).click();
+    await d.waitFor({ state: 'detached' });
+    await page.locator('.msg.own .poll', { hasText: 'When can you make it?' }).waitFor();
+    check(true, 'poll preset: sent');
+  }
 
   // polls: made in a dialog, voted on in the message, others' votes shown
   await page.getByRole('button', { name: 'New poll' }).click();

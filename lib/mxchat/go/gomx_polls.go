@@ -140,9 +140,7 @@ func MxSendPoll(connId int, chatId string, pollJson string) int {
 		"org.matrix.msc1767.text": strings.Join(fallback, "\n"),
 	}
 
-	ctx, cancel := conn.requestContext()
-	defer cancel()
-	if _, err := conn.client.SendMessageEvent(ctx, id.RoomID(chatId), event.EventUnstablePollStart, content); err != nil {
+	if _, err := conn.sendEvent(id.RoomID(chatId), event.EventUnstablePollStart, content); err != nil {
 		LOG_WARNING(fmt.Sprintf("send poll failed: %v", err))
 		return -1
 	}
@@ -167,9 +165,7 @@ func MxVotePoll(connId int, chatId string, msgId string, optionIdsJson string) i
 		Response:  event.PollResponse{Answers: answers},
 	}
 
-	ctx, cancel := conn.requestContext()
-	defer cancel()
-	if _, err := conn.client.SendMessageEvent(ctx, id.RoomID(chatId), event.EventUnstablePollResponse, &content); err != nil {
+	if _, err := conn.sendEvent(id.RoomID(chatId), event.EventUnstablePollResponse, &content); err != nil {
 		LOG_WARNING(fmt.Sprintf("vote failed: %v", err))
 		return -1
 	}

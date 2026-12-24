@@ -916,6 +916,50 @@ std::map<std::string, int> MessageCache::GetUnreadCountsSync(const std::string& 
   return counts;
 }
 
+std::map<std::string, ChatMessage> MessageCache::GetLastBeforeEventsSync(const std::string& p_ProfileId)
+{
+  std::map<std::string, ChatMessage> messages;
+  if (!m_CacheEnabled) return messages;
+
+  std::unique_lock<std::mutex> lock(m_DbMutex);
+  if (!m_Dbs[p_ProfileId]) return messages;
+
+  std::vector<std::pair<std::string, std::string>> ids;
+  try
+  {
+    // bracketed texts are group events, except calls and security notices
+    const std::string isEvent = "(text LIKE '[%]' AND COALESCE(fileInfo, '') = '' AND text NOT LIKE '[Call:%'"
+      " AND text <> '[Security number changed]')";
+    // *INDENT-OFF*
+    *m_Dbs[p_ProfileId] <<
+      "WITH l AS (SELECT chatId, MAX(CASE WHEN NOT " + isEvent + " THEN timeSent END) AS t, MAX(timeSent) AS latest"
+      " FROM " + s_TableMessages + " WHERE COALESCE(isDeleted, 0) = 0 GROUP BY chatId) "
+      "SELECT m.chatId, MAX(m.id) FROM " + s_TableMessages + " m JOIN l ON l.chatId = m.chatId AND l.t = m.timeSent"
+      " WHERE l.t < l.latest AND COALESCE(m.isDeleted, 0) = 0 AND NOT " + isEvent + " GROUP BY m.chatId;" >>
+      [&](const std::string& chatId, const std::string& msgId)
+      {
+        ids.push_back(std::make_pair(chatId, msgId));
+      };
+    // *INDENT-ON*
+  }
+  catch (const sqlite::sqlite_exception& ex)
+  {
+    HANDLE_SQLITE_EXCEPTION(ex);
+  }
+
+  for (const auto& id : ids)
+  {
+    std::vector<ChatMessage> found;
+    PerformFetchOneMessage(p_ProfileId, id.first, id.second, found);
+    if (!found.empty())
+    {
+      messages[id.first] = found.front();
+    }
+  }
+
+  return messages;
+}
+
 void MessageCache::FindMessage(const std::string& p_ProfileId, const std::string& p_ChatId,
                                const std::string& p_FromMsgId, const std::string& p_LastMsgId,
                                const std::string& p_FindText, const std::string& p_FindMsgId,

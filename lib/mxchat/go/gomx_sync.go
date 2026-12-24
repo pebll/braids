@@ -86,7 +86,9 @@ func (conn *MxConn) handleSync(ctx context.Context, res *mautrix.RespSync, since
 		}
 	}
 
+	conn.checkIdentities(ctx, res.DeviceLists.Changed, false)
 	if !conn.firstSync {
+		conn.checkIdentities(ctx, conn.directUsers(), true)
 		conn.firstSync = true
 		CMxClearStatus(conn.connId, FlagSyncing)
 		conn.sendAllContacts()

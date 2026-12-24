@@ -123,7 +123,7 @@
     if (typing.length) return { prefix: '', prefixKind: 'typing', text: c.isGroup ? `${typing[0].split(' ')[0]} is typing…` : 'typing…' };
     const draft = store.drafts[key];
     if (draft && key !== store.current) return { prefix: 'Draft:', prefixKind: 'draft', text: draft };
-    const m = c.lastMessage;
+    const m = store.shownMessage(c);
     if (!m) return { prefix: '', prefixKind: '', text: '' };
     if (m.system) return { prefix: '', prefixKind: '', text: store.systemLine(m) };
     const prefix = m.isOutgoing ? 'You:' : c.isGroup ? `${store.senderName(m).split(' ')[0]}:` : '';
@@ -390,7 +390,7 @@
         class="row"
         class:selected
         class:cursor={key === ui.listCursor}
-        class:unread={c.isUnread && !store.eventsOnly(c)}
+        class:unread={store.isUnread(c) && !store.eventsOnly(c)}
         class:muted={store.isQuiet(c)}
         class:fav-end={favEnd}
         role="option"
@@ -410,7 +410,7 @@
             <span class="name">{store.chatName(c)}</span>
             {#if c.isMuted}<span class="flag" title="Muted"><BellOff size={13} /></span>{/if}
             <span class="grow"></span>
-            <span class="time">{listTime(c.lastActivity)}</span>
+            <span class="time">{listTime(store.activity(c))}</span>
           </div>
           <div class="line2">
             <span class="preview">
@@ -423,7 +423,7 @@
               {/if}
             </span>
             {#if c.isUnreadMention}<span class="mention-dot" title="Mentioned"><AtSign size={12} strokeWidth={2.5} /></span>{/if}
-            {#if c.isUnread}
+            {#if store.isUnread(c)}
               {@const n = store.chatUnread(c)}
               <span class="unread-count" class:muted={store.isQuiet(c) || store.eventsOnly(c)}
                 title={store.eventsOnly(c) ? `${n} new group ${n === 1 ? 'event' : 'events'}` : `${n} unread`}>{n > 999 ? '999+' : n}</span>

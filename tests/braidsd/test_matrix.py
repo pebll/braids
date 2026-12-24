@@ -355,6 +355,18 @@ def main():
         d.wait_event("message.updated", lambda p: p["id"] == c3["id"] and p["call"]["status"] == "declined", timeout=60)
         check(True, "call: declined")
 
+        # bob resets his identity: a notice in the direct chat (#82)
+        bob_peer.cmd("bootstrap")
+        d.call("chats.create", {"accountId": account_id, "userId": bob_id})
+        direct = wait_until(lambda: [c for c in d.call("chats.list") if not c["isGroup"] and not c["isInvite"]],
+                            "direct chat with bob")[0]["id"]
+        d.call("messages.send", {"accountId": account_id, "chatId": direct, "text": "hi bob"})
+        bob_peer.wait("message", lambda m: m["body"] == "hi bob", timeout=60)
+        time.sleep(3)
+        bob_peer.cmd("resetidentity")
+        notice = d.wait_event("message.added", lambda p: p["isSecurityNotice"], timeout=60)
+        check(notice["chatId"] == direct and notice["senderId"] == bob_id, "security notice after an identity reset")
+
         # polls (MSC3381), in the encrypted room: bob's poll, votes, braids' own poll, the end
         check(account["capabilities"]["polls"], "polls capability")
         poll_id = bob_peer.cmd(f"poll {room} Pizza or pasta?|Pizza|Pasta")["event"]

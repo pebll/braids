@@ -103,6 +103,8 @@ type PersistState struct {
 	Names     map[id.UserID]string        `json:"names"`
 	Reactions map[id.EventID]*ReactionRef `json:"reactions"`
 	Pending   map[id.EventID]*event.Event `json:"pending"`
+	// public cross-signing master keys of direct chat partners, to notice changes
+	MasterKeys map[id.UserID]id.Ed25519 `json:"masterKeys,omitempty"`
 }
 
 type OwnMsg struct {
@@ -156,6 +158,8 @@ type MxConn struct {
 	syncCancel   context.CancelFunc
 	syncer       *MxSyncer
 	lastActivity atomic.Int64 // unix ms of the last sync answer or failure
+	offline      atomic.Bool  // shown as connecting since a failed sync; apart from
+	// MxSyncer.failCount, which a reconnect resets (#79)
 }
 
 var connsMutex sync.Mutex
@@ -627,13 +631,18 @@ func MxReconnect(connId int) int {
 		return -1
 	}
 
-	if client.Client != nil {
-		client.Client.CloseIdleConnections()
-	}
-
+	resetConnections(client)
 	client.StopSync()
 	conn.cancelSync()
 	return 0
+}
+
+// markOffline shows the account as connecting until the next good sync.
+func (conn *MxConn) markOffline() {
+	if !conn.offline.Swap(true) {
+		CMxClearStatus(conn.connId, FlagOnline)
+		CMxSetStatus(conn.connId, FlagConnecting)
+	}
 }
 
 // cancelSync aborts the running sync request (or the wait after a failed
@@ -666,9 +675,9 @@ func (conn *MxConn) syncWatchdog(ctx context.Context) {
 				conn.mu.Lock()
 				client := conn.client
 				conn.mu.Unlock()
-				if client != nil && client.Client != nil {
-					client.Client.CloseIdleConnections()
-				}
+				// not online: messages wait for the next good sync
+				conn.markOffline()
+				resetConnections(client)
 				conn.cancelSync()
 			}
 		}
@@ -738,6 +747,9 @@ func (conn *MxConn) run(pickleKey []byte) {
 
 	client.DeviceID = session.DeviceID
 	client.Log = newLogger()
+	client.Client.Transport = newMxTransport(func() *http.Transport {
+		return newHttpTransport(connPingAfter, connPingTimeout)
+	})
 	syncer := &MxSyncer{DefaultSyncer: mautrix.NewDefaultSyncer(), conn: conn}
 	conn.syncer = syncer
 	syncer.FilterJSON = &mautrix.Filter{
@@ -898,11 +910,11 @@ func (s *MxSyncer) ProcessResponse(ctx context.Context, res *mautrix.RespSync, s
 	}
 
 	s.conn.lastActivity.Store(time.Now().UnixMilli())
-	if s.failCount.Load() > 0 || !s.conn.firstSync {
+	s.failCount.Store(0)
+	if s.conn.offline.Swap(false) || !s.conn.firstSync {
 		CMxClearStatus(s.conn.connId, FlagOffline|FlagConnecting)
 		CMxSetStatus(s.conn.connId, FlagOnline)
 	}
-	s.failCount.Store(0)
 
 	s.conn.handleSync(ctx, res, since)
 	return nil
@@ -921,9 +933,8 @@ func (s *MxSyncer) OnFailedSync(res *mautrix.RespSync, err error) (time.Duration
 	n := s.failCount.Add(1)
 	if n == 1 {
 		LOG_WARNING(fmt.Sprintf("sync failed: %v", err))
-		CMxClearStatus(s.conn.connId, FlagOnline)
-		CMxSetStatus(s.conn.connId, FlagConnecting)
 	}
+	s.conn.markOffline()
 
 	return min(backoffDelay(int(n)-1), syncMaxBackoff), nil
 }

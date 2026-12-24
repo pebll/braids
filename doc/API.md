@@ -1,7 +1,7 @@
 braidsd API
 ===========
 
-Status: draft, API version `0.18.0`. The API is JSON-RPC 2.0
+Status: draft, API version `0.19.0`. The API is JSON-RPC 2.0
 with one JSON object per line, served on a Unix socket and/or stdin/stdout.
 
 Transport
@@ -71,7 +71,12 @@ Objects
      "unreadCount", "unreadEvents", "isMuted", "isPinned", "isArchived",
      "isInvite": <invited, not joined yet (Matrix); messages.send fails until chats.join>,
      "lastActivity": <time of last message, -1 if unknown>,
-     "lastMessage": Message | null, "typing": [userId]}
+     "lastMessage": Message | null, "typing": [userId],
+     "lastUserMessage": Message | null}
+
+`lastUserMessage` is set while the newest messages are group events (`system`
+messages: joined, left, ...): the last message before them, as far as known,
+so that clients can keep the chat where it was. Null otherwise.
 
 Protocols report unread state per chat, not counts: `unreadCount` is
 braidsd's count of received unread messages after the last own or read one
@@ -92,7 +97,7 @@ muted chat); with neither known, `unreadCount` is 1. `isUnread` is also true for
               "status": "none|notDownloaded|downloading|downloaded|failed",
               "durationSec": <length of a downloaded Ogg/Opus file, 0 if unknown>} | null,
      "reactions": {"counts": {emoji: n}, "senders": {userId: emoji}, "own": emoji},
-     "mentions": {displayName: userId}, "link", "system",
+     "mentions": {displayName: userId}, "link", "system", "isSecurityNotice",
      "poll": {"question", "options": [{"id", "text", "votes", "voters": [userId]}],
               "multiple", "closed", "anonymous", "own": [optionId], "total"} | null,
      "call": {"kind": "voice" | "video" | "call", "status", "durationSec"} | null,

@@ -1117,6 +1117,8 @@ func (handler *SgEventHandler) HandleEvent(evt events.SignalEvent) bool {
 		return true
 	case *events.Call:
 		return handler.handleCall(e)
+	case *events.IdentityChange:
+		return handler.handleIdentityChange(e)
 	case *events.ACIFound:
 		return handler.handleACIFound(e)
 	case *events.MessageRequestResponse:
@@ -1161,12 +1163,32 @@ func (handler *SgEventHandler) handleCall(evt *events.Call) bool {
 	return true
 }
 
-// braids: call messages made here are unknown to Signal (no receipts,
-// reactions or deletes are sent for them)
-const sgCallPrefix = "call:"
+// braids: the contact's safety number changed (new phone, app reinstalled):
+// a message in the chat with them (#82); braidsd leaves it out when there is
+// no such chat.
+func (handler *SgEventHandler) handleIdentityChange(evt *events.IdentityChange) bool {
+	device := GetDevice(handler.connId)
+	if device == nil || evt.ServiceID.Type != libsignalgo.ServiceIDTypeACI || evt.ServiceID.UUID == device.ACI {
+		return true
+	}
+
+	chatId := UUIDToString(evt.ServiceID.UUID)
+	now := time.Now()
+	msgId := fmt.Sprintf("%s%s:%d", sgSecurityPrefix, chatId, now.UnixMilli())
+	CSgNewMessagesNotify(handler.connId, chatId, msgId, chatId, "[Security number changed]", 0 /*fromMe*/, "", "", "",
+		FileStatusNone, int(now.Unix()), 0 /*isRead*/, 0 /*isEdited*/)
+	return true
+}
+
+// braids: call messages and security notices made here are unknown to Signal
+// (no receipts, reactions or deletes are sent for them)
+const (
+	sgCallPrefix     = "call:"
+	sgSecurityPrefix = "security:"
+)
 
 func IsLocalCallMsgId(msgId string) bool {
-	return strings.HasPrefix(msgId, sgCallPrefix)
+	return strings.HasPrefix(msgId, sgCallPrefix) || strings.HasPrefix(msgId, sgSecurityPrefix)
 }
 
 func (handler *SgEventHandler) handleChatEvent(evt *events.ChatEvent) bool {

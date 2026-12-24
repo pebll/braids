@@ -39,7 +39,7 @@
     return Object.values(store.chats)
       .filter((c) => store.accounts[c.accountId] && store.category(c) !== 'archived')
       .filter((c) => !q || store.chatName(c).toLowerCase().includes(q))
-      .sort((a, b) => b.lastActivity - a.lastActivity)
+      .sort((a, b) => store.activity(b) - store.activity(a))
       .slice(0, 200);
   });
 
