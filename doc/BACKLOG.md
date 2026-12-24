@@ -4,6 +4,9 @@ braids — Backlog
 Agreed features not scheduled in a milestone yet. Newest first. The
 plan to 1.0 is in [ROADMAP.md](ROADMAP.md).
 
+- **Signal: pin and archive chats**, and mute / "mark unread" set in the
+  messenger too (after 1.0): needs writing to Signal's storage service, which
+  signalmeow only reads.
 - **Web version**: braids in the browser. The UI already runs in a browser
   (Vite dev bridge); a real web version needs braidsd on a server the user
   runs (it holds the sessions and keys), an authenticated WebSocket transport

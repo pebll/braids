@@ -15,6 +15,7 @@ import (
 	"mime"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -601,8 +602,13 @@ func (conn *MxConn) emitBatch(roomID id.RoomID, msgs []*OutMsg, fromMsgId string
 }
 
 func (conn *MxConn) emitMessage(m *OutMsg, batch int) {
+	conn.mu.Lock()
+	ri := conn.state.Rooms[id.RoomID(m.ChatID)]
+	isPinned := ri != nil && slices.Contains(ri.PinnedMsgs, id.EventID(m.MsgID))
+	conn.mu.Unlock()
 	CMxNewMessagesNotify(conn.connId, m.ChatID, m.MsgID, m.SenderID, m.Text, BoolToInt(m.FromMe), m.QuotedID,
-		m.FileID, m.FilePath, m.FileStatus, m.TimeSent, BoolToInt(m.IsRead), BoolToInt(m.IsEdited), batch, m.Poll)
+		m.FileID, m.FilePath, m.FileStatus, m.TimeSent, BoolToInt(m.IsRead), BoolToInt(m.IsEdited), BoolToInt(isPinned),
+		batch, m.Poll)
 }
 
 // MxGetMessages backfills history older than fromMsgId (or latest if empty)

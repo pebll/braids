@@ -301,8 +301,8 @@ class Store {
     }
   }
 
-  // Mutes notifications (and unread counts) of a chat: braids' own setting,
-  // kept by braidsd for every messenger.
+  // Mutes notifications (and unread counts) of a chat, in the messenger too
+  // where braids can set it there (not Signal).
   async setMuted(c: Chat, isMuted: boolean) {
     const key = chatKey(c.accountId, c.id);
     if (this.chats[key]) this.chats[key].isMuted = isMuted;
@@ -740,6 +740,9 @@ class Store {
       }
       case 'message.sendFailed':
         this.toast('Message could not be sent.', 'error');
+        break;
+      case 'message.pinFailed':
+        this.toast(p.error, 'error');
         break;
       case 'typing':
         this.onTyping(p);

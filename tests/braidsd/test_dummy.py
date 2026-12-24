@@ -316,6 +316,27 @@ def main():
         d.wait_event("chat.updated", lambda p: p["id"] == group["id"] and not p["isUnread"])
         check(True, "reading clears the unread mark")
 
+        # marked unread and read again, muted and unmuted on another device
+        def elsewhere(command):
+            d.call("messages.send", {"accountId": account_id, "chatId": "Kevin_0", "text": f"/{command} {group['id']}"})
+        elsewhere("markunread")
+        d.wait_event("chat.updated", lambda p: p["id"] == group["id"] and p["isUnread"])
+        elsewhere("markread")
+        d.wait_event("chat.updated", lambda p: p["id"] == group["id"] and not p["isUnread"])
+        check(True, "unread mark follows the other devices")
+        elsewhere("mute")
+        d.wait_event("chat.updated", lambda p: p["id"] == group["id"] and p["isMuted"])
+        elsewhere("unmute")
+        d.wait_event("chat.updated", lambda p: p["id"] == group["id"] and not p["isMuted"])
+        # muted here, in the messenger too: unmuting it there counts
+        d.call("chats.mute", {"accountId": account_id, "chatId": group["id"], "isMuted": True})
+        d.wait_event("chat.updated", lambda p: p["id"] == group["id"] and p["isMuted"])
+        chats_file = os.path.join(profile_dir, "braids-chats.json")
+        wait_until(lambda: json.load(open(chats_file))["muted"] == {}, "muted in the messenger, not only in braids")
+        elsewhere("unmute")
+        d.wait_event("chat.updated", lambda p: p["id"] == group["id"] and not p["isMuted"])
+        check(True, "muting follows the other devices")
+
         # pinned on another device: an old message, not loaded, still reaches
         # the app (its pinned bar) when it is unpinned (#74)
         d.call("messages.send", {"accountId": account_id, "chatId": "Kevin_0", "text": f"/pinoldest {party['id']}"})
@@ -325,6 +346,17 @@ def main():
         d.call("messages.send", {"accountId": account_id, "chatId": "Kevin_0", "text": f"/unpinoldest {party['id']}"})
         d.wait_event("message.updated", lambda p: p["id"] == pinned["id"] and not p["isPinned"])
         check(True, "unpinned elsewhere: the app is told")
+        # a pin with an end, as WhatsApp's
+        d.call("messages.send", {"accountId": account_id, "chatId": "Kevin_0", "text": f"/pinoldest {party['id']} 2"})
+        d.wait_event("message.updated", lambda p: p["id"] == pinned["id"] and p["isPinned"])
+        d.wait_event("message.updated", lambda p: p["id"] == pinned["id"] and not p["isPinned"])
+        check(d.call("media.list", {"kind": "pinned", "accountId": account_id, "chatId": party["id"]})["items"] == [],
+              "a pin ends at its time")
+        d.call("messages.send", {"accountId": account_id, "chatId": party["id"], "text": "not to be pinned"})
+        refused = d.wait_event("message.added", lambda p: p["text"] == "not to be pinned" and not p.get("pending"))
+        d.call("messages.pin", {"accountId": account_id, "chatId": party["id"], "msgId": refused["id"]})
+        failed = d.wait_event("message.pinFailed", lambda p: p["msgId"] == refused["id"])
+        check("admins" in failed["error"], "a refused pin is told")
 
         # shared media: per chat and across all chats
         img = os.path.join(confdir, "pic.png")
@@ -466,9 +498,12 @@ def main():
         wait_until(lambda: os.path.exists(avatars_file) and "Pam_0" in json.load(open(avatars_file)),
                    "known pictures saved")
 
-        # braids' own mute setting, kept across restarts
+        # muted while the messenger is not reached: braids keeps it, also
+        # across restarts
         check(account["capabilities"]["muteChat"], "mute capability")
         check(not group["isMuted"], "group not muted initially")
+        d.call("messages.send", {"accountId": account_id, "chatId": group["id"], "text": "/offline 30"})
+        d.wait_event("account.state", lambda p: p["accountId"] == account_id and p["state"] != "online")
         d.call("chats.mute", {"accountId": account_id, "chatId": group["id"], "isMuted": True})
         d.wait_event("chat.updated", lambda p: p["id"] == group["id"] and p["isMuted"])
         check(d.call("chats.get", {"accountId": account_id, "chatId": group["id"]})["isMuted"], "chat muted")
@@ -476,8 +511,6 @@ def main():
         expect_error(lambda: d.call("chats.mute", {"accountId": account_id, "chatId": "nope"}), 2,
                      "mute unknown chat rejected")
         # a message waiting while offline is kept across a restart, then sent
-        d.call("messages.send", {"accountId": account_id, "chatId": group["id"], "text": "/offline 30"})
-        d.wait_event("account.state", lambda p: p["accountId"] == account_id and p["state"] != "online")
         d.call("messages.send", {"accountId": account_id, "chatId": group["id"], "text": "kept for later"})
         outbox_file = os.path.join(profile_dir, "braids-outbox.json")
         wait_until(lambda: os.path.exists(outbox_file), "outbox written")

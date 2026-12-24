@@ -53,13 +53,14 @@ std::string DuChat::GetProfileId() const
 // braids tests: "/replyprivately on|off" - private replies linked to the
 // group message (like WhatsApp) or with the quote in the text (default)
 static bool s_ReplyPrivately = false;
+static int64_t s_OfflineUntil = 0;
 
 bool DuChat::HasFeature(ProtocolFeature p_ProtocolFeature) const
 {
   static int customFeatures =
     FeatureAutoGetContactsOnLogin | FeatureEditMessagesAnytime | FeatureAvatars | FeatureDescriptions | FeatureJoinChat |
     FeatureCreateGroup | FeaturePinMessage | FeaturePolls | FeatureEditMembers |
-    FeatureDeviceSecurity | FeatureSetDescription;
+    FeatureDeviceSecurity | FeatureSetDescription | FeatureMuteChat | FeatureMarkUnread;
   return (p_ProtocolFeature & (customFeatures | (s_ReplyPrivately ? FeatureReplyPrivately : 0)));
 }
 
@@ -609,7 +610,6 @@ void DuChat::PerformRequest(std::shared_ptr<RequestMessage> p_RequestMessage)
 
         // braids tests: "/offline <seconds>" takes the account offline for a
         // while (sending fails meanwhile), like a dropped connection
-        static int64_t s_OfflineUntil = 0;
         const bool goOffline = StrUtil::StartsWith(chatMessage.text, "/offline ");
         if (goOffline)
         {
@@ -816,13 +816,43 @@ void DuChat::PerformRequest(std::shared_ptr<RequestMessage> p_RequestMessage)
           m_MessageHandler(chats);
         }
 
-        // braids tests: "/pinoldest <chatId>", "/unpinoldest <chatId>" - the
-        // oldest message there is pinned / unpinned on another device
+        // braids tests: "/mute <chatId>", "/unmute <chatId>",
+        // "/markunread <chatId>", "/markread <chatId>" - done on another device
+        if (StrUtil::StartsWith(chatMessage.text, "/mute ") || StrUtil::StartsWith(chatMessage.text, "/unmute "))
+        {
+          std::shared_ptr<UpdateMuteNotify> notify = std::make_shared<UpdateMuteNotify>(m_ProfileId);
+          notify->success = true;
+          notify->chatId = chatMessage.text.substr(chatMessage.text.find(' ') + 1);
+          notify->isMuted = StrUtil::StartsWith(chatMessage.text, "/mute ");
+          m_MessageHandler(notify);
+        }
+
+        if (StrUtil::StartsWith(chatMessage.text, "/markunread ") ||
+            StrUtil::StartsWith(chatMessage.text, "/markread "))
+        {
+          std::shared_ptr<UpdateMarkedUnreadNotify> notify = std::make_shared<UpdateMarkedUnreadNotify>(m_ProfileId);
+          notify->chatId = chatMessage.text.substr(chatMessage.text.find(' ') + 1);
+          notify->isMarkedUnread = StrUtil::StartsWith(chatMessage.text, "/markunread ");
+          m_MessageHandler(notify);
+        }
+
+        // braids tests: "/pinoldest <chatId> [seconds]", "/unpinoldest <chatId>"
+        // - the oldest message there is pinned (for that long) / unpinned on
+        // another device
         if (StrUtil::StartsWith(chatMessage.text, "/pinoldest ") ||
             StrUtil::StartsWith(chatMessage.text, "/unpinoldest "))
         {
           const bool isPinned = StrUtil::StartsWith(chatMessage.text, "/pinoldest ");
-          const std::string pinChatId = chatMessage.text.substr(isPinned ? 11 : 13);
+          std::string pinChatId = chatMessage.text.substr(isPinned ? 11 : 13); // may have spaces
+          int64_t pinSeconds = 0;
+          const size_t space = pinChatId.find_last_of(' ');
+          if ((space != std::string::npos) &&
+              (pinChatId.find_first_not_of("0123456789", space + 1) == std::string::npos))
+          {
+            pinSeconds = std::atoll(pinChatId.c_str() + space + 1);
+            pinChatId = pinChatId.substr(0, space);
+          }
+
           std::vector<ChatMessage>& pinMessages = s_Messages[pinChatId];
           if (!pinMessages.empty())
           {
@@ -831,6 +861,7 @@ void DuChat::PerformRequest(std::shared_ptr<RequestMessage> p_RequestMessage)
             notify->chatId = pinChatId;
             notify->msgId = pinMessages.back().id;
             notify->isPinned = isPinned;
+            notify->pinnedUntil = (pinSeconds > 0) ? (now + pinSeconds * 1000) : 0;
             m_MessageHandler(notify);
           }
         }
@@ -1128,13 +1159,58 @@ void DuChat::PerformRequest(std::shared_ptr<RequestMessage> p_RequestMessage)
       }
       break;
 
+    case MuteChatRequestType:
+      {
+        // not reached while "/offline"
+        if (TimeUtil::GetCurrentTimeMSec() < s_OfflineUntil) break;
+
+        std::shared_ptr<MuteChatRequest> muteChatRequest = std::static_pointer_cast<MuteChatRequest>(p_RequestMessage);
+        LOG_DEBUG("mute %s %d", muteChatRequest->chatId.c_str(), muteChatRequest->isMuted);
+        std::shared_ptr<UpdateMuteNotify> notify = std::make_shared<UpdateMuteNotify>(m_ProfileId);
+        notify->success = true;
+        notify->chatId = muteChatRequest->chatId;
+        notify->isMuted = muteChatRequest->isMuted;
+        m_MessageHandler(notify);
+      }
+      break;
+
+    case MarkUnreadRequestType:
+      {
+        std::shared_ptr<MarkUnreadRequest> markUnreadRequest =
+          std::static_pointer_cast<MarkUnreadRequest>(p_RequestMessage);
+        LOG_DEBUG("mark unread %s %d", markUnreadRequest->chatId.c_str(), markUnreadRequest->isUnread);
+        std::shared_ptr<UpdateMarkedUnreadNotify> notify = std::make_shared<UpdateMarkedUnreadNotify>(m_ProfileId);
+        notify->chatId = markUnreadRequest->chatId;
+        notify->isMarkedUnread = markUnreadRequest->isUnread;
+        m_MessageHandler(notify);
+      }
+      break;
+
     case PinMessageRequestType:
       {
         std::shared_ptr<PinMessageRequest> pinMessageRequest =
           std::static_pointer_cast<PinMessageRequest>(p_RequestMessage);
+        bool isRefused = false;
         for (auto& chatMessage : s_Messages[pinMessageRequest->chatId])
         {
+          if ((chatMessage.id == pinMessageRequest->msgId) && (chatMessage.text == "not to be pinned"))
+          {
+            // braids tests: as in a group where only admins may pin
+            isRefused = true;
+            break;
+          }
+
           if (chatMessage.id == pinMessageRequest->msgId) chatMessage.isPinned = pinMessageRequest->isPinned;
+        }
+
+        if (isRefused)
+        {
+          std::shared_ptr<PinMessageFailedNotify> failed = std::make_shared<PinMessageFailedNotify>(m_ProfileId);
+          failed->chatId = pinMessageRequest->chatId;
+          failed->msgId = pinMessageRequest->msgId;
+          failed->error = "Only admins can pin messages in this group.";
+          m_MessageHandler(failed);
+          break;
         }
 
         std::shared_ptr<NewMessageIsPinnedNotify> notify = std::make_shared<NewMessageIsPinnedNotify>(m_ProfileId);

@@ -29,6 +29,8 @@ package main
 // extern void SgDeleteChatNotify(int p_ConnId, char* p_ChatId);
 // extern void SgMoveChatNotify(int p_ConnId, char* p_ChatId, char* p_NewChatId);
 // extern void SgDeleteMessageNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, int p_IsOutgoing);
+// extern void SgNewMessageIsPinnedNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, int p_IsPinned, long long p_PinnedUntil);
+// extern void SgPinMessageFailedNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, char* p_Error);
 // extern void SgUpdateMuteNotify(int p_ConnId, char* p_ChatId, int p_IsMuted);
 // extern void SgUpdateArchivedNotify(int p_ConnId, char* p_ChatId, int p_IsArchived);
 // extern void SgUpdatePinNotify(int p_ConnId, char* p_ChatId, int p_IsPinned, int p_TimePinned);
@@ -173,6 +175,11 @@ func CSgPinChat(connId int, chatId *C.char, isPinned int) int {
 	return SgPinChat(connId, C.GoString(chatId), isPinned)
 }
 
+//export CSgPinMessage
+func CSgPinMessage(connId int, chatId *C.char, senderId *C.char, msgId *C.char, isPinned int) int {
+	return SgPinMessage(connId, C.GoString(chatId), C.GoString(senderId), C.GoString(msgId), isPinned)
+}
+
 //export CSgSendTyping
 func CSgSendTyping(connId int, chatId *C.char, isTyping int) int {
 	return SgSendTyping(connId, C.GoString(chatId), isTyping)
@@ -270,6 +277,14 @@ func CSgMoveChatNotify(connId int, chatId string, newChatId string) {
 
 func CSgDeleteMessageNotify(connId int, chatId string, msgId string, isOutgoing int) {
 	C.SgDeleteMessageNotify(C.int(connId), C.CString(chatId), C.CString(msgId), C.int(isOutgoing))
+}
+
+func CSgNewMessageIsPinnedNotify(connId int, chatId string, msgId string, isPinned int, pinnedUntil int64) {
+	C.SgNewMessageIsPinnedNotify(C.int(connId), C.CString(chatId), C.CString(msgId), C.int(isPinned), C.longlong(pinnedUntil))
+}
+
+func CSgPinMessageFailedNotify(connId int, chatId string, msgId string, err string) {
+	C.SgPinMessageFailedNotify(C.int(connId), C.CString(chatId), C.CString(msgId), C.CString(err))
 }
 
 func CSgUpdateMuteNotify(connId int, chatId string, isMuted int) {

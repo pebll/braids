@@ -139,6 +139,8 @@ void SgNewMessageReactionNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, cha
 void SgDeleteChatNotify(int p_ConnId, char* p_ChatId);
 void SgMoveChatNotify(int p_ConnId, char* p_ChatId, char* p_NewChatId);
 void SgDeleteMessageNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, int p_IsOutgoing);
+void SgNewMessageIsPinnedNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, int p_IsPinned, long long p_PinnedUntil);
+void SgPinMessageFailedNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, char* p_Error);
 void SgUpdateMuteNotify(int p_ConnId, char* p_ChatId, int p_IsMuted);
 void SgUpdateArchivedNotify(int p_ConnId, char* p_ChatId, int p_IsArchived);
 void SgUpdatePinNotify(int p_ConnId, char* p_ChatId, int p_IsPinned, int p_TimePinned);

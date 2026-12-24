@@ -309,3 +309,10 @@ func TestCallOutcome(t *testing.T) {
 		}
 	}
 }
+
+func TestPinChanges(t *testing.T) {
+	pinned, unpinned := pinChanges([]id.EventID{"$a", "$b"}, []id.EventID{"$b", "$c"})
+	if len(pinned) != 1 || pinned[0] != "$c" || len(unpinned) != 1 || unpinned[0] != "$a" {
+		t.Errorf("unexpected changes %v %v", pinned, unpinned)
+	}
+}

@@ -26,7 +26,9 @@ package main
 // extern void WmNewStatusNotify(int p_ConnId, char* p_UserId, int p_IsOnline, int p_TimeSeen);
 // extern void WmNewTypingNotify(int p_ConnId, char* p_ChatId, char* p_UserId, int p_IsTyping);
 // extern void WmNewMessageStatusNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, int p_IsRead);
-// extern void WmNewMessageIsPinnedNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, int p_IsPinned);
+// extern void WmNewMessageIsPinnedNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, int p_IsPinned, long long p_PinnedUntil);
+// extern void WmPinMessageFailedNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, char* p_Error);
+// extern void WmUpdateMarkedUnreadNotify(int p_ConnId, char* p_ChatId, int p_IsMarkedUnread);
 // extern void WmNewMessageFileNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, char* p_FileId, char* p_FilePath, int p_FileStatus, int p_Action);
 // extern void WmNewMessageReactionNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, char* p_SenderId, char* p_Text, int p_FromMe);
 // extern void WmDeleteChatNotify(int p_ConnId, char* p_ChatId);
@@ -182,6 +184,21 @@ func CWmPinChat(connId int, chatId *C.char, isPinned int) int {
 	return WmPinChat(connId, C.GoString(chatId), isPinned)
 }
 
+//export CWmPinMessage
+func CWmPinMessage(connId int, chatId *C.char, senderId *C.char, msgId *C.char, isPinned int) int {
+	return WmPinMessage(connId, C.GoString(chatId), C.GoString(senderId), C.GoString(msgId), isPinned)
+}
+
+//export CWmMuteChat
+func CWmMuteChat(connId int, chatId *C.char, isMuted int) int {
+	return WmMuteChat(connId, C.GoString(chatId), isMuted)
+}
+
+//export CWmMarkUnread
+func CWmMarkUnread(connId int, chatId *C.char, isUnread int) int {
+	return WmMarkUnread(connId, C.GoString(chatId), isUnread)
+}
+
 //export CWmSendTyping
 func CWmSendTyping(connId int, chatId *C.char, isTyping int) int {
 	return WmSendTyping(connId, C.GoString(chatId), isTyping)
@@ -272,8 +289,16 @@ func CWmNewMessageStatusNotify(connId int, chatId string, msgId string, isRead i
 	C.WmNewMessageStatusNotify(C.int(connId), C.CString(chatId), C.CString(msgId), C.int(isRead))
 }
 
-func CWmNewMessageIsPinnedNotify(connId int, chatId string, msgId string, isPinned int) {
-	C.WmNewMessageIsPinnedNotify(C.int(connId), C.CString(chatId), C.CString(msgId), C.int(isPinned))
+func CWmNewMessageIsPinnedNotify(connId int, chatId string, msgId string, isPinned int, pinnedUntil int64) {
+	C.WmNewMessageIsPinnedNotify(C.int(connId), C.CString(chatId), C.CString(msgId), C.int(isPinned), C.longlong(pinnedUntil))
+}
+
+func CWmPinMessageFailedNotify(connId int, chatId string, msgId string, err string) {
+	C.WmPinMessageFailedNotify(C.int(connId), C.CString(chatId), C.CString(msgId), C.CString(err))
+}
+
+func CWmUpdateMarkedUnreadNotify(connId int, chatId string, isMarkedUnread int) {
+	C.WmUpdateMarkedUnreadNotify(C.int(connId), C.CString(chatId), C.int(isMarkedUnread))
 }
 
 func CWmNewMessageFileNotify(connId int, chatId string, msgId string, fileId string, filePath string, fileStatus int, action int) {

@@ -928,6 +928,10 @@ func (handler *WmEventHandler) HandleEvent(rawEvt interface{}) {
 		LOG_TRACE(fmt.Sprintf("%#v", evt))
 		handler.HandleMute(evt)
 
+	case *events.MarkChatAsRead:
+		LOG_TRACE(fmt.Sprintf("%#v", evt))
+		handler.HandleMarkChatAsRead(evt)
+
 	case *events.Archive:
 		LOG_TRACE(fmt.Sprintf("%#v", evt))
 		handler.HandleArchive(evt)
@@ -1356,7 +1360,7 @@ func (handler *WmEventHandler) HandleMute(mute *events.Mute) {
 		return
 	}
 
-	isMuted := muteAction.GetMuted()
+	isMuted := isMutedNow(muteAction, time.Now())
 
 	LOG_TRACE(fmt.Sprintf("Call CWmUpdateMuteNotify %s %s", chatId, strconv.FormatBool(isMuted)))
 	CWmUpdateMuteNotify(connId, chatId, BoolToInt(isMuted))
@@ -1901,7 +1905,7 @@ func (handler *WmEventHandler) HandlePinInChatMessage(messageInfo types.MessageI
 	isPinned := (pin.GetType() == waE2E.PinInChatMessage_PIN_FOR_ALL)
 
 	LOG_TRACE(fmt.Sprintf("Call CWmNewMessageIsPinnedNotify %s %s %t", chatId, msgId, isPinned))
-	CWmNewMessageIsPinnedNotify(connId, chatId, msgId, BoolToInt(isPinned))
+	CWmNewMessageIsPinnedNotify(connId, chatId, msgId, BoolToInt(isPinned), pinnedUntil(messageInfo.Timestamp, msg))
 }
 
 func (handler *WmEventHandler) ProcessContextInfo(contextInfo *waE2E.ContextInfo, quotedId *string, text *string) {

@@ -24,6 +24,8 @@
 //   topic <room> <text...>            set the room topic (a state event)
 //   avatar <path>                     set own avatar from an image file
 //   roomavatar <room> <path>          set the room avatar from an image file
+//   pin <room> [event]                pins only this message (without: none)
+//   pinned <room>                     the pinned messages
 //   typing <room> on|off              typing notification
 //   read <room> <event>               send read receipt
 //   sendfile <room> <path>            send attachment (encrypted in e2ee rooms)
@@ -485,6 +487,20 @@ func (p *peer) command(ctx context.Context, line string) (map[string]any, error)
 	case "topic":
 		_, err := cli.SendStateEvent(ctx, id.RoomID(arg(1)), event.StateTopic, "", &event.TopicEventContent{Topic: rest(2)})
 		return nil, err
+
+	case "pin": // pins only this message, "pin <room>": none
+		pins := []id.EventID{}
+		if arg(2) != "" {
+			pins = append(pins, id.EventID(arg(2)))
+		}
+		_, err := cli.SendStateEvent(ctx, id.RoomID(arg(1)), event.StatePinnedEvents, "",
+			&event.PinnedEventsEventContent{Pinned: pins})
+		return nil, err
+
+	case "pinned":
+		var content event.PinnedEventsEventContent
+		err := cli.StateEvent(ctx, id.RoomID(arg(1)), event.StatePinnedEvents, "", &content)
+		return map[string]any{"pinned": content.Pinned}, err
 
 	case "typing":
 		_, err := cli.UserTyping(ctx, id.RoomID(arg(1)), arg(2) == "on", 20*time.Second)

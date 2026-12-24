@@ -423,7 +423,7 @@ bool TgChat::Impl::HasFeature(ProtocolFeature p_ProtocolFeature) const
     FeatureAvatars |
     FeatureDescriptions |
     FeatureJoinChat | FeatureCreateGroup | FeaturePolls | FeatureSetDescription |
-    FeatureEditMembers;
+    FeatureEditMembers | FeatureMuteChat | FeatureMarkUnread;
   return (p_ProtocolFeature & customFeatures);
 }
 
@@ -849,6 +849,16 @@ void TgChat::Impl::PerformRequest(std::shared_ptr<RequestMessage> p_RequestMessa
             newChatsNotify->success = true;
             newChatsNotify->chatInfos = chatInfos;
             CallMessageHandler(newChatsNotify);
+
+            // cleared marks arrive as updates (updateChatIsMarkedAsUnread)
+            if (tchat->is_marked_as_unread_)
+            {
+              std::shared_ptr<UpdateMarkedUnreadNotify> markedUnreadNotify =
+                std::make_shared<UpdateMarkedUnreadNotify>(m_ProfileId);
+              markedUnreadNotify->chatId = chatInfo.id;
+              markedUnreadNotify->isMarkedUnread = true;
+              CallMessageHandler(markedUnreadNotify);
+            }
 
             UpdateLastReadOutboxMessage(tchat->id_, tchat->last_read_outbox_message_id_);
             UpdateLastReadInboxMessage(tchat->id_, tchat->last_read_inbox_message_id_);
@@ -1435,6 +1445,23 @@ void TgChat::Impl::PerformRequest(std::shared_ptr<RequestMessage> p_RequestMessa
         int64_t chatId = StrUtil::NumFromHex<int64_t>(pinMessageRequest->chatId);
         int64_t msgId = StrUtil::NumFromHex<int64_t>(pinMessageRequest->msgId);
 
+        auto onDone = [this, pinMessageRequest](Object object)
+        {
+          Status::Clear(m_ProfileId, Status::FlagUpdating);
+
+          if (object->get_id() == td::td_api::error::ID)
+          {
+            auto error = td::move_tl_object_as<td::td_api::error>(object);
+            LOG_WARNING("pin message error %d %s", error->code_, error->message_.c_str());
+            std::shared_ptr<PinMessageFailedNotify> pinFailedNotify =
+              std::make_shared<PinMessageFailedNotify>(m_ProfileId);
+            pinFailedNotify->chatId = pinMessageRequest->chatId;
+            pinFailedNotify->msgId = pinMessageRequest->msgId;
+            pinFailedNotify->error = "Could not change the pinned messages (" + error->message_ + ").";
+            CallMessageHandler(pinFailedNotify);
+          }
+        };
+
         if (pinMessageRequest->isPinned)
         {
           auto pin_message = td::td_api::make_object<td::td_api::pinChatMessage>();
@@ -1442,35 +1469,81 @@ void TgChat::Impl::PerformRequest(std::shared_ptr<RequestMessage> p_RequestMessa
           pin_message->message_id_ = msgId;
           pin_message->disable_notification_ = false;
           pin_message->only_for_self_ = false;
-
-          SendQuery(std::move(pin_message),
-                    [this](Object object)
-          {
-            Status::Clear(m_ProfileId, Status::FlagUpdating);
-
-            if (object->get_id() == td::td_api::error::ID)
-            {
-              LOG_WARNING("Pin message error");
-            }
-          });
+          SendQuery(std::move(pin_message), onDone);
         }
         else
         {
           auto unpin_message = td::td_api::make_object<td::td_api::unpinChatMessage>();
           unpin_message->chat_id_ = chatId;
           unpin_message->message_id_ = msgId;
-
-          SendQuery(std::move(unpin_message),
-                    [this](Object object)
-          {
-            Status::Clear(m_ProfileId, Status::FlagUpdating);
-
-            if (object->get_id() == td::td_api::error::ID)
-            {
-              LOG_WARNING("Unpin message error");
-            }
-          });
+          SendQuery(std::move(unpin_message), onDone);
         }
+      }
+      break;
+
+    case MuteChatRequestType:
+      {
+        LOG_DEBUG("Mute chat");
+        std::shared_ptr<MuteChatRequest> muteChatRequest = std::static_pointer_cast<MuteChatRequest>(p_RequestMessage);
+        const int64_t chatId = StrUtil::NumFromHex<int64_t>(muteChatRequest->chatId);
+        auto get_chat = td::td_api::make_object<td::td_api::getChat>();
+        get_chat->chat_id_ = chatId;
+        SendQuery(std::move(get_chat),
+                  [this, chatId, muteChatRequest](Object object)
+        {
+          if (object->get_id() == td::td_api::error::ID)
+          {
+            LOG_WARNING("mute chat get chat error");
+            return;
+          }
+
+          // the settings are set as a whole: the others stay as they are
+          auto tchat = td::move_tl_object_as<td::td_api::chat>(object);
+          auto set_settings = td::td_api::make_object<td::td_api::setChatNotificationSettings>();
+          set_settings->chat_id_ = chatId;
+          set_settings->notification_settings_ = std::move(tchat->notification_settings_);
+          if (!set_settings->notification_settings_) return;
+
+          set_settings->notification_settings_->use_default_mute_for_ = false;
+          // more than a year: forever
+          set_settings->notification_settings_->mute_for_ =
+            muteChatRequest->isMuted ? std::numeric_limits<std::int32_t>::max() : 0;
+
+          SendQuery(std::move(set_settings),
+                    [this, muteChatRequest](Object setObject)
+          {
+            if (setObject->get_id() == td::td_api::error::ID)
+            {
+              LOG_WARNING("mute chat error");
+              return;
+            }
+
+            std::shared_ptr<UpdateMuteNotify> updateMuteNotify = std::make_shared<UpdateMuteNotify>(m_ProfileId);
+            updateMuteNotify->success = true;
+            updateMuteNotify->chatId = muteChatRequest->chatId;
+            updateMuteNotify->isMuted = muteChatRequest->isMuted;
+            CallMessageHandler(updateMuteNotify);
+          });
+        });
+      }
+      break;
+
+    case MarkUnreadRequestType:
+      {
+        LOG_DEBUG("Mark unread");
+        std::shared_ptr<MarkUnreadRequest> markUnreadRequest =
+          std::static_pointer_cast<MarkUnreadRequest>(p_RequestMessage);
+        auto toggle_unread = td::td_api::make_object<td::td_api::toggleChatIsMarkedAsUnread>();
+        toggle_unread->chat_id_ = StrUtil::NumFromHex<int64_t>(markUnreadRequest->chatId);
+        toggle_unread->is_marked_as_unread_ = markUnreadRequest->isUnread;
+        SendQuery(std::move(toggle_unread),
+                  [](Object object)
+        {
+          if (object->get_id() == td::td_api::error::ID)
+          {
+            LOG_WARNING("mark unread error");
+          }
+        });
       }
       break;
 
@@ -2461,6 +2534,15 @@ void TgChat::Impl::ProcessUpdate(td::td_api::object_ptr<td::td_api::Object> upda
         CallMessageHandler(updateArchivedNotify);
       }
     }
+  },
+  [this](td::td_api::updateChatIsMarkedAsUnread& update_marked_as_unread)
+  {
+    LOG_TRACE("update chat marked as unread");
+    std::shared_ptr<UpdateMarkedUnreadNotify> markedUnreadNotify =
+      std::make_shared<UpdateMarkedUnreadNotify>(m_ProfileId);
+    markedUnreadNotify->chatId = StrUtil::NumToHex(update_marked_as_unread.chat_id_);
+    markedUnreadNotify->isMarkedUnread = update_marked_as_unread.is_marked_as_unread_;
+    CallMessageHandler(markedUnreadNotify);
   },
   [this](td::td_api::updateChatNotificationSettings& update_chat_notification_settings)
   {

@@ -78,7 +78,7 @@ bool MxChat::HasFeature(ProtocolFeature p_ProtocolFeature) const
   static int customFeatures =
     FeatureEditMessagesAnytime |
     FeatureAutoGetContactsOnLogin |
-    FeaturePinChat |
+    FeaturePinChat | FeatureArchiveChat | FeaturePinMessage | FeatureMuteChat | FeatureMarkUnread |
     FeatureAvatars | FeatureDescriptions | FeatureJoinChat | FeatureCreateGroup | FeaturePolls | FeatureEditMembers |
     FeatureDeviceSecurity | FeatureSetDescription;
   return (p_ProtocolFeature & customFeatures);
@@ -629,6 +629,50 @@ void MxChat::PerformRequest(std::shared_ptr<RequestMessage> p_RequestMessage)
       }
       break;
 
+    case ArchiveChatRequestType:
+      {
+        LOG_DEBUG("archive chat");
+        Status::Set(m_ProfileId, Status::FlagUpdating);
+        std::shared_ptr<ArchiveChatRequest> archiveChatRequest =
+          std::static_pointer_cast<ArchiveChatRequest>(p_RequestMessage);
+        CMxArchiveChat(m_ConnId, const_cast<char*>(archiveChatRequest->chatId.c_str()),
+                       archiveChatRequest->isArchived ? 1 : 0);
+        Status::Clear(m_ProfileId, Status::FlagUpdating);
+      }
+      break;
+
+    case PinMessageRequestType:
+      {
+        LOG_DEBUG("pin message");
+        Status::Set(m_ProfileId, Status::FlagUpdating);
+        std::shared_ptr<PinMessageRequest> pinMessageRequest =
+          std::static_pointer_cast<PinMessageRequest>(p_RequestMessage);
+        CMxPinMessage(m_ConnId, const_cast<char*>(pinMessageRequest->chatId.c_str()),
+                      const_cast<char*>(pinMessageRequest->msgId.c_str()), pinMessageRequest->isPinned ? 1 : 0);
+        Status::Clear(m_ProfileId, Status::FlagUpdating);
+      }
+      break;
+
+    case MuteChatRequestType:
+      {
+        LOG_DEBUG("mute chat");
+        Status::Set(m_ProfileId, Status::FlagUpdating);
+        std::shared_ptr<MuteChatRequest> muteChatRequest = std::static_pointer_cast<MuteChatRequest>(p_RequestMessage);
+        CMxMuteChat(m_ConnId, const_cast<char*>(muteChatRequest->chatId.c_str()), muteChatRequest->isMuted ? 1 : 0);
+        Status::Clear(m_ProfileId, Status::FlagUpdating);
+      }
+      break;
+
+    case MarkUnreadRequestType:
+      {
+        LOG_DEBUG("mark unread");
+        std::shared_ptr<MarkUnreadRequest> markUnreadRequest =
+          std::static_pointer_cast<MarkUnreadRequest>(p_RequestMessage);
+        CMxMarkUnread(m_ConnId, const_cast<char*>(markUnreadRequest->chatId.c_str()),
+                      markUnreadRequest->isUnread ? 1 : 0);
+      }
+      break;
+
     case SendTypingRequestType:
       {
         std::shared_ptr<SendTypingRequest> sendTypingRequest =
@@ -1119,8 +1163,8 @@ void MxNewContactsNotify(int p_ConnId, char* p_Id, char* p_Name, int p_IsSelf, i
   free(p_Name);
 }
 
-void MxNewChatsNotify(int p_ConnId, char* p_ChatId, int p_IsUnread, int p_IsMuted, int p_IsPinned, int p_IsInvite,
-                      long long p_LastMessageTime)
+void MxNewChatsNotify(int p_ConnId, char* p_ChatId, int p_IsUnread, int p_IsMuted, int p_IsPinned, int p_IsArchived,
+                      int p_IsInvite, long long p_LastMessageTime)
 {
   MxChat* instance = MxChat::GetInstance(p_ConnId);
   if (instance != nullptr)
@@ -1130,6 +1174,7 @@ void MxNewChatsNotify(int p_ConnId, char* p_ChatId, int p_IsUnread, int p_IsMute
     chatInfo.isUnread = (p_IsUnread == 1);
     chatInfo.isMuted = (p_IsMuted == 1);
     chatInfo.isPinned = (p_IsPinned == 1);
+    chatInfo.isArchived = (p_IsArchived == 1);
     chatInfo.isInvite = (p_IsInvite == 1);
     chatInfo.lastMessageTime = static_cast<int64_t>(p_LastMessageTime);
 
@@ -1144,7 +1189,7 @@ void MxNewChatsNotify(int p_ConnId, char* p_ChatId, int p_IsUnread, int p_IsMute
 
 void MxNewMessagesNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, char* p_SenderId, char* p_Text, int p_FromMe,
                          char* p_QuotedId, char* p_FileId, char* p_FilePath, int p_FileStatus, long long p_TimeSent,
-                         int p_IsRead, int p_IsEdited, int p_Batch, char* p_Poll)
+                         int p_IsRead, int p_IsEdited, int p_IsPinned, int p_Batch, char* p_Poll)
 {
   MxChat* instance = MxChat::GetInstance(p_ConnId);
   if (instance != nullptr)
@@ -1160,6 +1205,7 @@ void MxNewMessagesNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, char* p_Se
     chatMessage.timeSent = static_cast<int64_t>(p_TimeSent);
     chatMessage.isRead = (p_IsRead == 1);
     chatMessage.isEdited = (p_IsEdited == 1);
+    chatMessage.isPinned = (p_IsPinned == 1);
 
     bool skip = false;
     std::vector<ChatMessage> cachedMessages;
@@ -1604,6 +1650,72 @@ void MxUpdateMuteNotify(int p_ConnId, char* p_ChatId, int p_IsMuted)
   }
 
   free(p_ChatId);
+}
+
+void MxUpdateArchivedNotify(int p_ConnId, char* p_ChatId, int p_IsArchived)
+{
+  MxChat* instance = MxChat::GetInstance(p_ConnId);
+  if (instance != nullptr)
+  {
+    std::shared_ptr<UpdateArchivedNotify> updateArchivedNotify =
+      std::make_shared<UpdateArchivedNotify>(instance->GetProfileId());
+    updateArchivedNotify->success = true;
+    updateArchivedNotify->chatId = std::string(p_ChatId);
+    updateArchivedNotify->isArchived = (p_IsArchived == 1);
+    DeferNotify(instance, updateArchivedNotify);
+  }
+
+  free(p_ChatId);
+}
+
+void MxUpdateMarkedUnreadNotify(int p_ConnId, char* p_ChatId, int p_IsMarkedUnread)
+{
+  MxChat* instance = MxChat::GetInstance(p_ConnId);
+  if (instance != nullptr)
+  {
+    std::shared_ptr<UpdateMarkedUnreadNotify> notify =
+      std::make_shared<UpdateMarkedUnreadNotify>(instance->GetProfileId());
+    notify->chatId = std::string(p_ChatId);
+    notify->isMarkedUnread = (p_IsMarkedUnread == 1);
+    DeferNotify(instance, notify);
+  }
+
+  free(p_ChatId);
+}
+
+void MxNewMessageIsPinnedNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, int p_IsPinned)
+{
+  MxChat* instance = MxChat::GetInstance(p_ConnId);
+  if (instance != nullptr)
+  {
+    std::shared_ptr<NewMessageIsPinnedNotify> notify =
+      std::make_shared<NewMessageIsPinnedNotify>(instance->GetProfileId());
+    notify->chatId = std::string(p_ChatId);
+    notify->msgId = std::string(p_MsgId);
+    notify->isPinned = (p_IsPinned == 1);
+    DeferNotify(instance, notify);
+  }
+
+  free(p_ChatId);
+  free(p_MsgId);
+}
+
+void MxPinMessageFailedNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, char* p_Error)
+{
+  MxChat* instance = MxChat::GetInstance(p_ConnId);
+  if (instance != nullptr)
+  {
+    std::shared_ptr<PinMessageFailedNotify> notify =
+      std::make_shared<PinMessageFailedNotify>(instance->GetProfileId());
+    notify->chatId = std::string(p_ChatId);
+    notify->msgId = std::string(p_MsgId);
+    notify->error = std::string(p_Error);
+    DeferNotify(instance, notify);
+  }
+
+  free(p_ChatId);
+  free(p_MsgId);
+  free(p_Error);
 }
 
 void MxUpdatePinNotify(int p_ConnId, char* p_ChatId, int p_IsPinned, long long p_TimePinned)

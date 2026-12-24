@@ -93,6 +93,7 @@ func (conn *MxConn) handleSync(ctx context.Context, res *mautrix.RespSync, since
 		CMxClearStatus(conn.connId, FlagSyncing)
 		conn.sendAllContacts()
 		go func() {
+			conn.loadChatSettings()
 			conn.sendSecurityStatus()
 			conn.maybePromptRecovery()
 		}()
@@ -344,6 +345,12 @@ func (conn *MxConn) applyStateEvent(ctx context.Context, roomID id.RoomID, evt *
 			conn.stateDirty = true
 		}
 
+	case event.StatePinnedEvents:
+		if content, ok := evt.Content.Parsed.(*event.PinnedEventsEventContent); ok {
+			ri.PinnedMsgs = content.Pinned
+			conn.stateDirty = true
+		}
+
 	case event.StateMember:
 		if content, ok := evt.Content.Parsed.(*event.MemberEventContent); ok {
 			userID := id.UserID(*evt.StateKey)
@@ -368,6 +375,12 @@ func (conn *MxConn) handleJoinedRoom(ctx context.Context, roomID id.RoomID, room
 	ri.IsInvite = false
 	ri.Inviter = ""
 	prevPinned := ri.Pinned
+	prevArchived := ri.Archived
+	prevMarkedUnread := ri.MarkedUnread
+	prevPinnedMsgs := ri.PinnedMsgs
+	if initial {
+		ri.SettingsKnown = true
+	}
 	conn.stateDirty = true
 	conn.mu.Unlock()
 
@@ -417,7 +430,10 @@ func (conn *MxConn) handleJoinedRoom(ctx context.Context, roomID id.RoomID, room
 		ri.IsDirect = true
 	}
 
-	ri.Muted = conn.isRoomMuted(roomID)
+	if conn.pushRules != nil {
+		// else (after a restart) as known: loadChatSettings gets the rules
+		ri.Muted = conn.isRoomMuted(roomID)
+	}
 	conn.mu.Unlock()
 
 	// room account data
@@ -425,8 +441,16 @@ func (conn *MxConn) handleJoinedRoom(ctx context.Context, roomID id.RoomID, room
 		if evt.Type.Type == event.AccountDataRoomTags.Type {
 			if content, ok := evt.Content.Parsed.(*event.TagEventContent); ok {
 				_, isFav := content.Tags[event.RoomTagFavourite]
+				_, isLowPriority := content.Tags[event.RoomTagLowPriority]
 				conn.mu.Lock()
 				ri.Pinned = isFav
+				ri.Archived = isLowPriority
+				conn.mu.Unlock()
+			}
+		} else if evt.Type.Type == event.AccountDataMarkedUnread.Type {
+			if content, ok := evt.Content.Parsed.(*event.MarkedUnreadEventContent); ok {
+				conn.mu.Lock()
+				ri.MarkedUnread = content.Unread
 				conn.mu.Unlock()
 			}
 		}
@@ -468,14 +492,23 @@ func (conn *MxConn) handleJoinedRoom(ctx context.Context, roomID id.RoomID, room
 	unread := ri.Unread
 	muted := ri.Muted
 	pinned := ri.Pinned
+	archived := ri.Archived
+	markedUnread := ri.MarkedUnread
 	conn.mu.Unlock()
 
 	// chat and name
 	name := conn.roomName(ctx, roomID)
 	conn.updateContact(string(roomID), name)
-	CMxNewChatsNotify(conn.connId, string(roomID), BoolToInt(unread), BoolToInt(muted), BoolToInt(pinned), 0, lastTs)
+	CMxNewChatsNotify(conn.connId, string(roomID), BoolToInt(unread), BoolToInt(muted), BoolToInt(pinned),
+		BoolToInt(archived), 0, lastTs)
 	if !initial && (prevPinned != pinned) {
 		CMxUpdatePinNotify(conn.connId, string(roomID), BoolToInt(pinned), lastTs)
+	}
+	if !initial && (prevArchived != archived) {
+		CMxUpdateArchivedNotify(conn.connId, string(roomID), BoolToInt(archived))
+	}
+	if prevMarkedUnread != markedUnread {
+		CMxUpdateMarkedUnreadNotify(conn.connId, string(roomID), BoolToInt(markedUnread))
 	}
 
 	if wasInvite {
@@ -495,6 +528,8 @@ func (conn *MxConn) handleJoinedRoom(ctx context.Context, roomID id.RoomID, room
 	conn.emitBatch(roomID, msgs, "")
 	conn.flushReactions()
 
+	// after the messages, which may be the pinned ones
+	conn.emitPinChanges(roomID, prevPinnedMsgs)
 }
 
 func (conn *MxConn) handleInvitedRoom(roomID id.RoomID, room *mautrix.SyncInvitedRoom) {
@@ -540,7 +575,7 @@ func (conn *MxConn) handleInvitedRoom(roomID id.RoomID, room *mautrix.SyncInvite
 
 	name := conn.roomName(ctx, roomID)
 	conn.updateContact(string(roomID), name)
-	CMxNewChatsNotify(conn.connId, string(roomID), 1, 0, 0, 1, lastTs)
+	CMxNewChatsNotify(conn.connId, string(roomID), 1, 0, 0, 0, 1, lastTs)
 
 	// synthetic, local-only message for the invite: "<inviter> invited you"
 	// (a system line); the app offers Join / Decline for it (chats.join with

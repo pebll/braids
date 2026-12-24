@@ -44,6 +44,8 @@ enum ProtocolFeature
   FeatureReplyPrivately = (1 << 18), // braids extension: sends ChatMessage.quotedChatId (a reply quoting another chat's message)
   FeatureDeviceSecurity = (1 << 19), // braids extension: handles DeviceSecurityRequest, sends DeviceSecurityNotify
   FeatureSetDescription = (1 << 20), // braids extension: handles SetDescriptionRequest
+  FeatureMuteChat = (1 << 21), // braids extension: handles MuteChatRequest (the messenger's own setting)
+  FeatureMarkUnread = (1 << 22), // braids extension: handles MarkUnreadRequest, sends UpdateMarkedUnreadNotify
 };
 
 // Interactive authentication (account setup and re-login), braids extension.
@@ -191,6 +193,8 @@ enum MessageType
   EditMembersRequestType, // braids extension
   DeviceSecurityRequestType, // braids extension
   SetDescriptionRequestType, // braids extension
+  MuteChatRequestType, // braids extension
+  MarkUnreadRequestType, // braids extension
   // Service messages
   ServiceMessageType,
   NewContactsNotifyType,
@@ -227,6 +231,8 @@ enum MessageType
   EditMembersNotifyType, // braids extension
   DeviceSecurityNotifyType, // braids extension
   SetDescriptionNotifyType, // braids extension
+  UpdateMarkedUnreadNotifyType, // braids extension
+  PinMessageFailedNotifyType, // braids extension
 };
 
 struct ContactInfo
@@ -433,6 +439,25 @@ public:
   virtual MessageType GetMessageType() const { return PinChatRequestType; }
   std::string chatId;
   bool isPinned = false;
+};
+
+// braids extension: mutes a chat in the messenger, answered by an
+// UpdateMuteNotify once done
+class MuteChatRequest : public RequestMessage
+{
+public:
+  virtual MessageType GetMessageType() const { return MuteChatRequestType; }
+  std::string chatId;
+  bool isMuted = false;
+};
+
+// braids extension: sets or clears the messenger's "marked as unread"
+class MarkUnreadRequest : public RequestMessage
+{
+public:
+  virtual MessageType GetMessageType() const { return MarkUnreadRequestType; }
+  std::string chatId;
+  bool isUnread = false;
 };
 
 class PinMessageRequest : public RequestMessage
@@ -848,6 +873,19 @@ public:
   std::string chatId;
   std::string msgId;
   bool isPinned = false;
+  int64_t pinnedUntil = 0; // braids extension: end of the pin (unix ms), 0 if it has none
+};
+
+// braids extension: a PinMessageRequest failed; error is a message for the user
+class PinMessageFailedNotify : public ServiceMessage
+{
+public:
+  explicit PinMessageFailedNotify(const std::string& p_ProfileId)
+    : ServiceMessage(p_ProfileId) { }
+  virtual MessageType GetMessageType() const { return PinMessageFailedNotifyType; }
+  std::string chatId;
+  std::string msgId;
+  std::string error;
 };
 
 class NewMessageFileNotify : public ServiceMessage
@@ -1006,6 +1044,18 @@ public:
   bool success = false;
   std::string chatId;
   bool isMuted = false;
+};
+
+// braids extension: the messenger's "marked as unread" of a chat, set or
+// cleared here or on another device
+class UpdateMarkedUnreadNotify : public ServiceMessage
+{
+public:
+  explicit UpdateMarkedUnreadNotify(const std::string& p_ProfileId)
+    : ServiceMessage(p_ProfileId) { }
+  virtual MessageType GetMessageType() const { return UpdateMarkedUnreadNotifyType; }
+  std::string chatId;
+  bool isMarkedUnread = false;
 };
 
 class ProtocolUiControlNotify : public ServiceMessage

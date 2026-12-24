@@ -66,7 +66,7 @@ bool SgChat::HasFeature(ProtocolFeature p_ProtocolFeature) const
 {
   // Signal allows editing within ~24 hours
   int customFeatures = FeatureEditMessagesWithinTwoDays | FeatureAvatars | FeatureDescriptions | FeatureCreateGroup |
-    FeaturePolls | FeatureJoinChat | FeatureEditMembers;
+    FeaturePolls | FeatureJoinChat | FeatureEditMembers | FeaturePinMessage;
   return (p_ProtocolFeature & customFeatures);
 }
 
@@ -587,6 +587,19 @@ void SgChat::PerformRequest(std::shared_ptr<RequestMessage> p_RequestMessage)
         int32_t isPinned = pinChatRequest->isPinned ? 1 : 0;
 
         CSgPinChat(m_ConnId, const_cast<char*>(chatId.c_str()), isPinned);
+        Status::Clear(m_ProfileId, Status::FlagUpdating);
+      }
+      break;
+
+    case PinMessageRequestType:
+      {
+        LOG_DEBUG("pin message");
+        Status::Set(m_ProfileId, Status::FlagUpdating);
+        std::shared_ptr<PinMessageRequest> pinMessageRequest =
+          std::static_pointer_cast<PinMessageRequest>(p_RequestMessage);
+        CSgPinMessage(m_ConnId, const_cast<char*>(pinMessageRequest->chatId.c_str()),
+                      const_cast<char*>(pinMessageRequest->senderId.c_str()),
+                      const_cast<char*>(pinMessageRequest->msgId.c_str()), pinMessageRequest->isPinned ? 1 : 0);
         Status::Clear(m_ProfileId, Status::FlagUpdating);
       }
       break;
@@ -1201,6 +1214,7 @@ void SgNewMessagesNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, char* p_Se
         // retain original sent time and file info
         chatMessage.timeSent = chatMessages.at(0).timeSent;
         chatMessage.fileInfo = chatMessages.at(0).fileInfo;
+        chatMessage.isPinned = chatMessages.at(0).isPinned;
       }
     }
     else
@@ -1545,6 +1559,48 @@ void SgDeleteMessageNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, int p_Is
 
   free(p_ChatId);
   free(p_MsgId);
+}
+
+void SgNewMessageIsPinnedNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, int p_IsPinned, long long p_PinnedUntil)
+{
+  SgChat* instance = SgChat::GetInstance(p_ConnId);
+  if (instance != nullptr)
+  {
+    std::shared_ptr<NewMessageIsPinnedNotify> notify =
+      std::make_shared<NewMessageIsPinnedNotify>(instance->GetProfileId());
+    notify->chatId = std::string(p_ChatId);
+    notify->msgId = std::string(p_MsgId);
+    notify->isPinned = (p_IsPinned == 1);
+    notify->pinnedUntil = static_cast<int64_t>(p_PinnedUntil);
+
+    std::shared_ptr<DeferNotifyRequest> deferNotifyRequest = std::make_shared<DeferNotifyRequest>();
+    deferNotifyRequest->serviceMessage = notify;
+    instance->SendRequest(deferNotifyRequest);
+  }
+
+  free(p_ChatId);
+  free(p_MsgId);
+}
+
+void SgPinMessageFailedNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, char* p_Error)
+{
+  SgChat* instance = SgChat::GetInstance(p_ConnId);
+  if (instance != nullptr)
+  {
+    std::shared_ptr<PinMessageFailedNotify> notify =
+      std::make_shared<PinMessageFailedNotify>(instance->GetProfileId());
+    notify->chatId = std::string(p_ChatId);
+    notify->msgId = std::string(p_MsgId);
+    notify->error = std::string(p_Error);
+
+    std::shared_ptr<DeferNotifyRequest> deferNotifyRequest = std::make_shared<DeferNotifyRequest>();
+    deferNotifyRequest->serviceMessage = notify;
+    instance->SendRequest(deferNotifyRequest);
+  }
+
+  free(p_ChatId);
+  free(p_MsgId);
+  free(p_Error);
 }
 
 void SgUpdateMuteNotify(int p_ConnId, char* p_ChatId, int p_IsMuted)
