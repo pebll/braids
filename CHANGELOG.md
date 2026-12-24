@@ -6,6 +6,8 @@ release workflow publishes the section of a version as its release notes.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-24
+
 ### New
 - Add and remove group members in Telegram, WhatsApp and Signal groups too,
   where your rights in the group allow it (group info → Members).

@@ -99,8 +99,10 @@ Rules:
 | Read receipts | chat level | per message | per message | read up to event |
 | Formatting | entities | basic markdown | style ranges | HTML |
 | Mentions | entities | ids | ranges | pills + `m.mentions` |
-| Archive | yes | yes | — | — (tags) |
+| Archive | yes | yes | — | low-priority tag |
 | Pin chat | yes | yes | — | favourite tag |
+| Pin message | yes | 30 days | yes | yes (room rights) |
+| Mute, mark unread synced | yes | yes | — (mute received) | push rule, `m.marked_unread` |
 | E2EE state | secret chats only | always | always | per room |
 
 - *(values to be verified per protocol during M1)*
