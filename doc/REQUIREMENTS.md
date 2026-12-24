@@ -113,7 +113,7 @@ Rules:
   with per-message receipts map onto it.
 - **Attachments**: one model (file id, name, mime type, size, local path,
   download state, encrypted yes/no), downloaded on demand or prefetched.
-- **Contacts**: per account; one contact across messengers is planned for 0.9 (ROADMAP.md).
+- **Contacts**: per account; one contact across messengers is planned for 0.6 (ROADMAP.md).
 
 ## 6. Non-functional requirements
 
