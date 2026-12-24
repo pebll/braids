@@ -746,6 +746,27 @@ void DuChat::PerformRequest(std::shared_ptr<RequestMessage> p_RequestMessage)
           m_MessageHandler(end);
         }
 
+        // braids tests: "/leave <chatId>" - "[Left]" in that chat;
+        // "/security <chatId>" - the contact's security number changed
+        const bool isLeave = StrUtil::StartsWith(chatMessage.text, "/leave ");
+        if (isLeave || StrUtil::StartsWith(chatMessage.text, "/security "))
+        {
+          const std::string eventChatId = chatMessage.text.substr(isLeave ? 7 : 10);
+          ChatMessage event;
+          event.id = "event_" + std::to_string(now);
+          event.senderId = isLeave ? "Angela_0" : eventChatId;
+          event.timeSent = now + 1;
+          event.isOutgoing = false;
+          event.text = isLeave ? "[Left]" : "[Security number changed]";
+          s_Messages[eventChatId].insert(s_Messages[eventChatId].begin(), event);
+
+          std::shared_ptr<NewMessagesNotify> eventMessages = std::make_shared<NewMessagesNotify>(m_ProfileId);
+          eventMessages->success = true;
+          eventMessages->chatId = eventChatId;
+          eventMessages->chatMessages = { event };
+          m_MessageHandler(eventMessages);
+        }
+
         // braids tests: "/verifyrequest" - another device asks to verify
         if (chatMessage.text == "/verifyrequest")
         {

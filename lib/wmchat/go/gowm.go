@@ -870,6 +870,10 @@ func (handler *WmEventHandler) HandleEvent(rawEvt interface{}) {
 	case *events.CallTerminate:
 		handler.HandleCallEnd(evt.BasicCallMeta, false, evt.Reason)
 
+	// braids: security notices (gowm_security.go)
+	case *events.IdentityChange:
+		handler.HandleIdentityChange(evt)
+
 	case *events.UndecryptableMessage:
 		LOG_TRACE(fmt.Sprintf("%#v", evt))
 		handler.HandleUndecryptableMessage(evt)

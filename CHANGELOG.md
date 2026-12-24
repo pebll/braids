@@ -6,6 +6,29 @@ release workflow publishes the section of a version as its release notes.
 
 ## [Unreleased]
 
+### New
+- Polls: the preset "Find a date" makes the options from a sentence ("Every
+  Sat, Sun at 18:00 for the next 3 weeks"), with "I can’t on any of these
+  dates" and "I’m not interested" as extra answers. (#84)
+- WhatsApp, Signal, Matrix: a notice in the chat when a contact's security
+  number changed (a new phone, a reinstalled app, or someone else). Telegram
+  has no such thing for its normal chats. (#82)
+
+### Changed
+- Someone joining or leaving a group no longer moves the chat up or marks it
+  as new; the event still shows in the chat. Settings → Notifications →
+  "Group events count as new" brings the old behavior back. (#78)
+
+### Fixed
+- Matrix: after sleep or a network change, messages took minutes to send or
+  failed, because braids kept using the dead connection. It now notices and
+  opens a new one, and tries a message again before giving up. (#79)
+- Matrix: the account could stay "connecting", with messages waiting, though
+  the connection was back. (#79)
+- Drafts were lost when the chat was closed (also by switching folders), when
+  messages were selected or a message was edited. They are now saved as you
+  type, also over a restart. (#83)
+
 ## [0.4.1] - 2026-12-09
 
 ### New

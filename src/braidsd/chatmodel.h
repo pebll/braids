@@ -181,6 +181,9 @@ private:
     // unread counts from the cache at connect, for chats whose unread
     // messages are not loaded
     std::map<std::string, int> cachedUnread;
+    // the last message before newer group events, from the cache at connect,
+    // for chats where it is not loaded (#78)
+    std::map<std::string, ChatMessage> cachedLastUser;
     int64_t connectTime = 0;
     std::vector<OutboxEntry> outbox; // oldest first (kept in <profile>/braids-outbox.json)
     // poll votes that arrived before their poll (chat id \x01 msg id -> votes)
@@ -217,7 +220,8 @@ private:
 
   void OnNewMessages(const std::string& p_AccountId, std::shared_ptr<NewMessagesNotify> p_Notify);
   void UpdateChatFromMessages(const std::string& p_AccountId, const std::string& p_ChatId);
-  const ChatMessage* GetLastMessage(const std::string& p_AccountId, const std::string& p_ChatId);
+  const ChatMessage* GetLastMessage(const std::string& p_AccountId, const std::string& p_ChatId,
+                                    bool p_SkipEvents = false);
   void RequestPreview(const std::string& p_AccountId, const std::string& p_ChatId);
   void MaybeNotify(const std::string& p_AccountId, const std::string& p_ChatId, const ChatMessage& p_ChatMessage);
   // p_MinTime: for history pages, the time of the oldest message the protocol

@@ -344,6 +344,10 @@
           <button class="toggle" role="switch" aria-checked={settings.notificationPreview} aria-label="Show message preview" disabled={!settings.notifications}
             onclick={() => set('notificationPreview', !settings.notificationPreview)}></button>
         </div>
+        <div class="row">
+          <div class="row-text"><b>Group events count as new</b><span>Someone joined, left or was added. Off: shown in the chat, but the chat does not move up or count as unread.</span></div>
+          <button class="toggle" role="switch" aria-checked={settings.groupEvents} aria-label="Group events count as new" onclick={() => set('groupEvents', !settings.groupEvents)}></button>
+        </div>
       {:else if ui.settingsSection === 'keyboard'}
         <h2>Keyboard</h2>
         <div class="row">

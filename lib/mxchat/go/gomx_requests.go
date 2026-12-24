@@ -293,7 +293,7 @@ func MxSendMessage(connId int, chatId string, text string, quotedId string, file
 		content.SetEdit(id.EventID(editMsgId))
 	}
 
-	resp, err := conn.client.SendMessageEvent(ctx, roomID, event.EventMessage, content)
+	resp, err := conn.sendEvent(roomID, event.EventMessage, content)
 	if err != nil {
 		LOG_WARNING(fmt.Sprintf("send message failed: %v", err))
 		return -1
@@ -318,7 +318,12 @@ func MxMarkMessageRead(connId int, chatId string, msgId string) int {
 		return 0
 	}
 
-	ctx, cancel := conn.requestContext()
+	// unknown to the server; braidsd marks the message before it too
+	if isSecurityMsgId(msgId) {
+		return 0
+	}
+
+	ctx, cancel := conn.minorContext()
 	defer cancel()
 	roomID := id.RoomID(chatId)
 	eventID := id.EventID(msgId)
@@ -346,7 +351,7 @@ func MxDeleteMessage(connId int, chatId string, msgId string) int {
 		return -1
 	}
 
-	if strings.HasPrefix(msgId, "invite:") {
+	if strings.HasPrefix(msgId, "invite:") || isSecurityMsgId(msgId) {
 		return 0
 	}
 
@@ -423,7 +428,7 @@ func MxSendTyping(connId int, chatId string, isTyping int) int {
 		return -1
 	}
 
-	ctx, cancel := conn.requestContext()
+	ctx, cancel := conn.minorContext()
 	defer cancel()
 	_, err := conn.client.UserTyping(ctx, id.RoomID(chatId), isTyping == 1, 20*time.Second)
 	if err != nil {
@@ -440,7 +445,7 @@ func MxSendStatus(connId int, isOnline int) int {
 		return -1
 	}
 
-	ctx, cancel := conn.requestContext()
+	ctx, cancel := conn.minorContext()
 	defer cancel()
 	presence := event.PresenceUnavailable
 	if isOnline == 1 {

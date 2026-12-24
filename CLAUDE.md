@@ -188,6 +188,20 @@ Scheduled-later features are in `doc/BACKLOG.md`.
   app `VerifyDialog.svelte`, the device section in Settings → Accounts.
   Dummy: `/verifyrequest`, `/askrecovery off`, `/locked`; test
   `tests/braidsd/test_matrix_security.py`.
+- Matrix connections (#79): `gomx_transport.go`: `mxTransport.reset()` leaves a
+  dead HTTP/2 connection behind (reconnect, watchdog, failed send), pings find
+  it; messages go through `conn.sendEvent` (retries, one transaction id).
+- Group events (#78): `chat.lastUserMessage` (braidsd) is the last message
+  before newer events; the app's list goes by `store.activity`,
+  `store.shownMessage`, `store.isUnread` (setting `groupEvents`, off). Dummy:
+  `/leave <chatId>`.
+- Security notices (#82): protocols send `[Security number changed]` with ids
+  `security:…` (no receipts sent), `message.isSecurityNotice`; braidsd leaves
+  them out for unknown chats. Matrix: master keys of direct chat partners
+  (`gomx_security.go`). Dummy: `/security <chatId>`; Matrix test peer:
+  `resetidentity`.
+- Matrix built with Go 1.27+ loses the voice marker of encrypted voice messages
+  (mautrix's canonicaljson uses json/v2 there); CI and releases use Go 1.26.
 - Group members: `EditMembersRequest` / `EditMembersNotify` (protocol.h,
   `FeatureEditMembers`, Matrix only: invite / kick), API `members.add`,
   `members.remove`, `members.edited`; `NewGroupMembersNotify.canAdd` /

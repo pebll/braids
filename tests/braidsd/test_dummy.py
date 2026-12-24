@@ -282,6 +282,31 @@ def main():
               "group events counted apart from messages")
         check(kevin["unreadEvents"] == 0, "no events in Kevin's chat")
 
+        # group events do not hide the last message (#78)
+        def chat_of(chat_id):
+            return [c for c in d.call("chats.list") if c["id"] == chat_id][0]
+        before = chat_of(party["id"])
+        check(party["lastMessage"]["system"] == "joined" and party["lastUserMessage"]["text"] == "Streamers are fine.",
+              "the last message before the group events")
+        check(kevin["lastUserMessage"] is None, "no lastUserMessage without group events")
+        d.call("messages.send", {"accountId": account_id, "chatId": "Michael_0", "text": "/leave " + party["id"]})
+        left = d.wait_event("chat.updated", lambda p: p["id"] == party["id"] and p["lastMessage"]["system"] == "left")
+        check(left["lastUserMessage"]["id"] == before["lastUserMessage"]["id"] and left["unreadEvents"] == 2
+              and left["lastActivity"] > before["lastActivity"], "someone left: the last message stays known")
+
+        # security notices (#82): in chats there are, and no quiet events
+        d.call("messages.send", {"accountId": account_id, "chatId": "Michael_0", "text": "/security Kevin_0"})
+        notice = d.wait_event("message.added", lambda p: p["chatId"] == "Kevin_0" and p["system"])
+        check(notice["isSecurityNotice"] and notice["system"] == "security number changed", "security notice")
+        check(chat_of("Kevin_0")["lastUserMessage"] is None, "a security notice counts as news")
+        d.call("messages.send", {"accountId": account_id, "chatId": "Michael_0", "text": "/security Nobody_0"})
+        try:
+            ev = d.wait_event(("message.added", "chat.updated"),
+                              lambda p: "Nobody_0" in (p.get("chatId"), p.get("id")), timeout=1)
+            check(False, f"no chat made by a security notice: {ev}")
+        except TimeoutError:
+            check(True, "no chat made by a security notice")
+
         # marked unread in braids until read
         d.call("chats.markUnread", {"accountId": account_id, "chatId": group["id"]})
         marked = d.wait_event("chat.updated", lambda p: p["id"] == group["id"] and p["isUnread"])

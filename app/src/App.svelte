@@ -161,7 +161,7 @@
     const i = keys.indexOf(store.current);
     for (let n = 1; n <= list.length; n++) {
       const j = (i + n) % list.length;
-      if (list[j].isUnread && keys[j] !== store.current) {
+      if (store.isUnread(list[j]) && keys[j] !== store.current) {
         ui.listCursor = '';
         store.openChat(keys[j]);
         ui.focusComposer++;

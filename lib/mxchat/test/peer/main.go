@@ -531,6 +531,13 @@ func (p *peer) command(ctx context.Context, line string) (map[string]any, error)
 	case "bootstrap":
 		return p.bootstrap(ctx)
 
+	case "resetidentity": // new cross-signing keys, as after losing the recovery key
+		mach := p.helper.Machine()
+		if _, _, err := mach.GenerateAndUploadCrossSigningKeysWithPassword(ctx, p.password, ""); err != nil {
+			return nil, err
+		}
+		return map[string]any{}, mach.SignOwnDevice(ctx, mach.OwnIdentity())
+
 	case "backup":
 		count, err := p.uploadBackup(ctx)
 		return map[string]any{"count": count}, err
