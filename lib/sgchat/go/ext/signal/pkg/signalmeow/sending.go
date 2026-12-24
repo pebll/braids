@@ -24,6 +24,7 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -546,24 +547,29 @@ func (cli *Client) SendGroupUpdate(ctx context.Context, group *Group, groupConte
 	}
 	content := WrapDataMessage(dm)
 	var recipients []libsignalgo.ServiceID
+	// group can be the cached group with the change applied already: people
+	// just added are in it, people just removed aren't
+	addRecipient := func(serviceID libsignalgo.ServiceID) {
+		if !slices.Contains(recipients, serviceID) {
+			recipients = append(recipients, serviceID)
+			cli.addSendCache(serviceID, group.GroupIdentifier, timestamp, content)
+		}
+	}
 	for _, member := range group.Members {
-		serviceID := member.UserServiceID()
-		recipients = append(recipients, serviceID)
-		cli.addSendCache(serviceID, group.GroupIdentifier, timestamp, content)
+		addRecipient(member.UserServiceID())
 	}
 	for _, member := range group.PendingMembers {
-		recipients = append(recipients, member.ServiceID)
-		cli.addSendCache(member.ServiceID, group.GroupIdentifier, timestamp, content)
+		addRecipient(member.ServiceID)
 	}
 	if groupChange != nil {
 		for _, member := range groupChange.AddPendingMembers {
-			recipients = append(recipients, member.ServiceID)
-			cli.addSendCache(member.ServiceID, group.GroupIdentifier, timestamp, content)
+			addRecipient(member.ServiceID)
 		}
 		for _, member := range groupChange.AddMembers {
-			serviceID := member.UserServiceID()
-			recipients = append(recipients, serviceID)
-			cli.addSendCache(serviceID, group.GroupIdentifier, timestamp, content)
+			addRecipient(member.UserServiceID())
+		}
+		for _, aci := range groupChange.DeleteMembers {
+			addRecipient(libsignalgo.NewACIServiceID(*aci))
 		}
 	}
 	return cli.sendToGroup(ctx, recipients, content, timestamp, nil, &gidBytes)

@@ -3583,7 +3583,8 @@ func WmGetGroupMembers(connId int, chatId string) int {
 		LOG_WARNING(fmt.Sprintf("marshal group members err %#v", jsonErr))
 		return -1
 	}
-	CWmNewGroupMembersNotify(connId, chatId, string(membersJsonBytes))
+	canAdd, canRemove := groupPermissions(groupInfo, func(jid types.JID) bool { return IsSelfUser(client, StrFromJid(jid)) })
+	CWmNewGroupMembersNotify(connId, chatId, string(membersJsonBytes), canAdd, canRemove)
 
 	return 0
 }

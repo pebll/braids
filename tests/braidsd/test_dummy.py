@@ -368,6 +368,11 @@ def main():
 
         # a new group
         check(account["capabilities"]["createGroup"], "createGroup capability")
+        # joining a group whose admins approve new members: success without a chat
+        d.call("chats.join", {"accountId": account_id, "link": "https://dummy.example/join/approval"})
+        joined = d.wait_event("chat.joined", lambda p: p["link"].endswith("/approval"))
+        check(joined["success"] and joined["chatId"] == "", "asked to join, no chat yet")
+
         d.call("chats.createGroup", {"accountId": account_id, "name": "Road trip ", "userIds": ["Jim_0", "Pam_0"]})
         created = d.wait_event("chat.groupCreated", lambda p: p["name"] == "Road trip")
         check(created["success"] and created["chatId"], "chat.groupCreated")

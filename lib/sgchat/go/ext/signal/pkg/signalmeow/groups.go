@@ -1489,7 +1489,7 @@ func (cli *Client) patchGroup(ctx context.Context, groupChange *signalpb.GroupCh
 	if groupLinkPassword == nil {
 		path = "/v2/groups/"
 	} else {
-		path = fmt.Sprintf("/v2/groups/?inviteLinkPassword=%s", base64.StdEncoding.EncodeToString(groupLinkPassword))
+		path = fmt.Sprintf("/v2/groups/?inviteLinkPassword=%s", base64.RawURLEncoding.EncodeToString(groupLinkPassword))
 	}
 	requestBody, err := proto.Marshal(groupChange)
 	if err != nil {

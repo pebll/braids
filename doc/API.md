@@ -169,7 +169,7 @@ Methods
 | `chats.get` | `accountId`, `chatId` | `Chat` |
 | `chats.setCurrent` | `accountId`, `chatId` | `{}`; tells the protocol which chat is open, requests presence |
 | `chats.create` | `accountId`, `userId` | `{}`, then `chat.created` |
-| `chats.join` | `accountId`, `link` (invite link, public name or address: `https://t.me/+…`, `@name`, `https://chat.whatsapp.com/…`, `#room:server`, `https://matrix.to/#/…`; capability `joinChat`) | `{}`, then `chat.joined` |
+| `chats.join` | `accountId`, `link` (invite link, public name or address: `https://t.me/+…`, `@name`, `https://chat.whatsapp.com/…`, `https://signal.group/#…`, `#room:server`, `https://matrix.to/#/…`; capability `joinChat`) | `{}`, then `chat.joined` |
 | `chats.createGroup` | `accountId`, `name`, `userIds` (contact ids, at least one; capability `createGroup`) | `{}`, then `chat.groupCreated` |
 | `chats.pin` | `accountId`, `chatId`, `isPinned`? (true) | `{}` (error 4 if unsupported) |
 | `chats.archive` | `accountId`, `chatId`, `isArchived`? (true) | `{}` (error 4 if unsupported) |
@@ -222,7 +222,7 @@ Events
 | `account.connected` | `{accountId, success}` (protocol login done, chats are being fetched) |
 | `chat.updated` | `Chat` (new or changed) |
 | `chat.created` | `{accountId, chatId}` (after `chats.create`) |
-| `chat.joined` | `{accountId, link, success, chatId, error}` (after `chats.join`; `error` is a message for the user) |
+| `chat.joined` | `{accountId, link, success, chatId, error}` (after `chats.join`; `error` is a message for the user; `success` with an empty `chatId`: asked to join, an admin has to approve) |
 | `chat.groupCreated` | `{accountId, name, success, chatId, error}` (after `chats.createGroup`; the new chat also arrives as `chat.updated`) |
 | `chat.removed` | `{accountId, chatId}` |
 | `chat.moved` | `{accountId, chatId, newChatId}` (e.g. Telegram group upgraded) |

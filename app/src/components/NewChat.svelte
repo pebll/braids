@@ -219,7 +219,7 @@
             <Link size={16} />
             <input bind:this={linkInput} bind:value={link} placeholder="Invite link or address" aria-label="Invite link or address" oninput={() => (joinError = '')} />
           </label>
-          <p class="hint">Telegram: https://t.me/+… or @name · WhatsApp: https://chat.whatsapp.com/… · Matrix: #room:server or a matrix.to link. Signal invite links are not supported yet.</p>
+          <p class="hint">Telegram: https://t.me/+… or @name · WhatsApp: https://chat.whatsapp.com/… · Signal: https://signal.group/#… · Matrix: #room:server or a matrix.to link.</p>
           {#if joinError}<p class="error" role="alert">{joinError}</p>{/if}
           {#if fromLink}
             <button type="button" class="linkish" onclick={() => { api.openUrl(fromLink).catch((e) => store.toastError(e)); ui.newChatOpen = false; }}>Open in the browser instead</button>

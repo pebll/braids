@@ -70,7 +70,7 @@ bool WmChat::HasFeature(ProtocolFeature p_ProtocolFeature) const
     FeatureArchiveChat |
     FeaturePresenceRequiresOnline |
     FeatureAvatars | FeatureDescriptions | FeatureSetDescription | FeatureJoinChat | FeatureCreateGroup | FeaturePolls |
-    FeatureReplyPrivately;
+    FeatureReplyPrivately | FeatureEditMembers;
   return (p_ProtocolFeature & customFeatures);
 }
 
@@ -756,6 +756,16 @@ void WmChat::PerformRequest(std::shared_ptr<RequestMessage> p_RequestMessage)
       }
       break;
 
+    case EditMembersRequestType:
+      {
+        std::shared_ptr<EditMembersRequest> editMembersRequest =
+          std::static_pointer_cast<EditMembersRequest>(p_RequestMessage);
+        const std::string userIds = StrUtil::Join(editMembersRequest->userIds, "\n");
+        CWmEditMembers(m_ConnId, const_cast<char*>(editMembersRequest->chatId.c_str()),
+                       const_cast<char*>(userIds.c_str()), editMembersRequest->remove ? 1 : 0);
+      }
+      break;
+
     case GetGroupMembersRequestType:
       {
         LOG_DEBUG("get group members");
@@ -1053,7 +1063,7 @@ void WmCreateGroupNotify(int p_ConnId, char* p_Name, int p_Success, char* p_Chat
   free(p_Error);
 }
 
-void WmNewGroupMembersNotify(int p_ConnId, char* p_ChatId, char* p_MembersJson)
+void WmNewGroupMembersNotify(int p_ConnId, char* p_ChatId, char* p_MembersJson, int p_CanAdd, char* p_CanRemove)
 {
   WmChat* instance = WmChat::GetInstance(p_ConnId);
   if (instance != nullptr)
@@ -1065,6 +1075,11 @@ void WmNewGroupMembersNotify(int p_ConnId, char* p_ChatId, char* p_MembersJson)
     // Parse JSON array of {id, name} objects
     std::string json = std::string(p_MembersJson);
     notify->contactInfos = ProtocolUtil::ContactInfosFromJson(json);
+    notify->canAdd = (p_CanAdd != 0);
+    for (const auto& userId : StrUtil::Split(std::string(p_CanRemove), '\n'))
+    {
+      if (!userId.empty()) notify->canRemove.push_back(userId);
+    }
 
     std::shared_ptr<DeferNotifyRequest> deferNotifyRequest = std::make_shared<DeferNotifyRequest>();
     deferNotifyRequest->serviceMessage = notify;
@@ -1073,6 +1088,32 @@ void WmNewGroupMembersNotify(int p_ConnId, char* p_ChatId, char* p_MembersJson)
 
   free(p_ChatId);
   free(p_MembersJson);
+  free(p_CanRemove);
+}
+
+void WmEditMembersNotify(int p_ConnId, char* p_ChatId, char* p_UserIds, int p_Remove, int p_Success, char* p_Error)
+{
+  WmChat* instance = WmChat::GetInstance(p_ConnId);
+  if (instance != nullptr)
+  {
+    std::shared_ptr<EditMembersNotify> notify = std::make_shared<EditMembersNotify>(instance->GetProfileId());
+    notify->chatId = std::string(p_ChatId);
+    for (const auto& userId : StrUtil::Split(std::string(p_UserIds), '\n'))
+    {
+      if (!userId.empty()) notify->userIds.push_back(userId);
+    }
+    notify->remove = (p_Remove != 0);
+    notify->success = (p_Success != 0);
+    notify->error = std::string(p_Error);
+
+    std::shared_ptr<DeferNotifyRequest> deferNotifyRequest = std::make_shared<DeferNotifyRequest>();
+    deferNotifyRequest->serviceMessage = notify;
+    instance->SendRequest(deferNotifyRequest);
+  }
+
+  free(p_ChatId);
+  free(p_UserIds);
+  free(p_Error);
 }
 
 void WmNewMessagesNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, char* p_SenderId, char* p_Text, int p_FromMe,

@@ -66,14 +66,15 @@ version, `ready-for-agent` unless marked human).
 
 **0.5 Messenger parity**
 
-9. Signal: join a group by invite link (riskiest: no signalmeow API; start first).
-10. Telegram: add and remove group members.
-11. WhatsApp: add and remove group members.
-12. Signal: add and remove group members.
+9. Signal: join a group by invite link (riskiest: no signalmeow API; start first). Written, to be verified with a real account.
+10. Telegram: add and remove group members. Written, to be verified with a real account.
+11. WhatsApp: add and remove group members. Written, to be verified with a real account.
+12. Signal: add and remove group members. Written, to be verified with a real account.
 13. WhatsApp: pin messages.
 14. Signal: pin messages.
 15. Matrix: pin messages.
-16. Signal: pin and archive chats.
+16. Signal: pin and archive chats. signalmeow only reads Signal's storage service; this needs writing to it
+    (the user's contacts and settings live there: a wrong write can damage them).
 17. Matrix: archive chats (low-priority tag).
 18. Sync mute with Telegram, both ways (core plumbing included).
 19. Sync mute with WhatsApp and Matrix. After 18.

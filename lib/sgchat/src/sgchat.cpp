@@ -66,7 +66,7 @@ bool SgChat::HasFeature(ProtocolFeature p_ProtocolFeature) const
 {
   // Signal allows editing within ~24 hours
   int customFeatures = FeatureEditMessagesWithinTwoDays | FeatureAvatars | FeatureDescriptions | FeatureCreateGroup |
-    FeaturePolls;
+    FeaturePolls | FeatureJoinChat | FeatureEditMembers;
   return (p_ProtocolFeature & customFeatures);
 }
 
@@ -756,6 +756,23 @@ void SgChat::PerformRequest(std::shared_ptr<RequestMessage> p_RequestMessage)
       }
       break;
 
+    case EditMembersRequestType:
+      {
+        std::shared_ptr<EditMembersRequest> editMembersRequest =
+          std::static_pointer_cast<EditMembersRequest>(p_RequestMessage);
+        const std::string userIds = StrUtil::Join(editMembersRequest->userIds, "\n");
+        CSgEditMembers(m_ConnId, const_cast<char*>(editMembersRequest->chatId.c_str()),
+                       const_cast<char*>(userIds.c_str()), editMembersRequest->remove ? 1 : 0);
+      }
+      break;
+
+    case JoinChatRequestType:
+      {
+        std::shared_ptr<JoinChatRequest> joinChatRequest = std::static_pointer_cast<JoinChatRequest>(p_RequestMessage);
+        CSgJoinChat(m_ConnId, const_cast<char*>(joinChatRequest->link.c_str()));
+      }
+      break;
+
     case GetGroupMembersRequestType:
       {
         LOG_DEBUG("get group members");
@@ -1030,7 +1047,7 @@ void SgCreateGroupNotify(int p_ConnId, char* p_Name, int p_Success, char* p_Chat
   free(p_Error);
 }
 
-void SgNewGroupMembersNotify(int p_ConnId, char* p_ChatId, char* p_MembersJson)
+void SgNewGroupMembersNotify(int p_ConnId, char* p_ChatId, char* p_MembersJson, int p_CanAdd, char* p_CanRemove)
 {
   SgChat* instance = SgChat::GetInstance(p_ConnId);
   if (instance != nullptr)
@@ -1041,6 +1058,11 @@ void SgNewGroupMembersNotify(int p_ConnId, char* p_ChatId, char* p_MembersJson)
 
     std::string json = std::string(p_MembersJson);
     notify->contactInfos = ProtocolUtil::ContactInfosFromJson(json);
+    notify->canAdd = (p_CanAdd != 0);
+    for (const auto& userId : StrUtil::Split(std::string(p_CanRemove), '\n'))
+    {
+      if (!userId.empty()) notify->canRemove.push_back(userId);
+    }
 
     std::shared_ptr<DeferNotifyRequest> deferNotifyRequest = std::make_shared<DeferNotifyRequest>();
     deferNotifyRequest->serviceMessage = notify;
@@ -1049,6 +1071,53 @@ void SgNewGroupMembersNotify(int p_ConnId, char* p_ChatId, char* p_MembersJson)
 
   free(p_ChatId);
   free(p_MembersJson);
+  free(p_CanRemove);
+}
+
+void SgEditMembersNotify(int p_ConnId, char* p_ChatId, char* p_UserIds, int p_Remove, int p_Success, char* p_Error)
+{
+  SgChat* instance = SgChat::GetInstance(p_ConnId);
+  if (instance != nullptr)
+  {
+    std::shared_ptr<EditMembersNotify> notify = std::make_shared<EditMembersNotify>(instance->GetProfileId());
+    notify->chatId = std::string(p_ChatId);
+    for (const auto& userId : StrUtil::Split(std::string(p_UserIds), '\n'))
+    {
+      if (!userId.empty()) notify->userIds.push_back(userId);
+    }
+    notify->remove = (p_Remove != 0);
+    notify->success = (p_Success != 0);
+    notify->error = std::string(p_Error);
+
+    std::shared_ptr<DeferNotifyRequest> deferNotifyRequest = std::make_shared<DeferNotifyRequest>();
+    deferNotifyRequest->serviceMessage = notify;
+    instance->SendRequest(deferNotifyRequest);
+  }
+
+  free(p_ChatId);
+  free(p_UserIds);
+  free(p_Error);
+}
+
+void SgJoinChatNotify(int p_ConnId, char* p_Link, int p_Success, char* p_ChatId, char* p_Error)
+{
+  SgChat* instance = SgChat::GetInstance(p_ConnId);
+  if (instance != nullptr)
+  {
+    std::shared_ptr<JoinChatNotify> notify = std::make_shared<JoinChatNotify>(instance->GetProfileId());
+    notify->link = std::string(p_Link);
+    notify->success = (p_Success != 0);
+    notify->chatId = std::string(p_ChatId);
+    notify->error = std::string(p_Error);
+
+    std::shared_ptr<DeferNotifyRequest> deferNotifyRequest = std::make_shared<DeferNotifyRequest>();
+    deferNotifyRequest->serviceMessage = notify;
+    instance->SendRequest(deferNotifyRequest);
+  }
+
+  free(p_Link);
+  free(p_ChatId);
+  free(p_Error);
 }
 
 void SgNewPollMessageNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, char* p_SenderId, int p_FromMe, int p_TimeSent,

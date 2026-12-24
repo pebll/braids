@@ -959,6 +959,10 @@ class Store {
       await api.call('chats.join', { accountId, link });
       const r = await result;
       if (!r.success) throw new Error(r.error || 'Could not join.');
+      if (!r.chatId) {
+        this.toast('Asked to join. The group appears here once an admin lets you in.', 'info');
+        return;
+      }
       const key = chatKey(accountId, r.chatId);
       for (let i = 0; i < 100 && !this.chats[key]; i++) await new Promise((res) => setTimeout(res, 100));
       if (this.chats[key]) await this.openChat(key);

@@ -42,6 +42,21 @@ if(HAS_MATRIX)
   set_tests_properties(mxchat_go PROPERTIES TIMEOUT 600)
 endif()
 
+# Go unit tests for WhatsApp and Signal (Signal links libsignal)
+if(HAS_WHATSAPP)
+  add_test(NAME wmchat_go
+           COMMAND go test -modcacherw -buildvcs=false .
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../lib/wmchat/go)
+  set_tests_properties(wmchat_go PROPERTIES TIMEOUT 600)
+endif()
+if(HAS_SIGNAL AND LIBSIGNAL_TEST_DIR)
+  add_test(NAME sgchat_go
+           COMMAND ${CMAKE_COMMAND} -E env LIBRARY_PATH=${LIBSIGNAL_TEST_DIR}
+                   go test -modcacherw -buildvcs=false .
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../lib/sgchat/go)
+  set_tests_properties(sgchat_go PROPERTIES TIMEOUT 600)
+endif()
+
 # braidsd core tests (Dummy protocol, over stdio and the unix socket)
 find_package(Python3 COMPONENTS Interpreter)
 if(HAS_DUMMY AND Python3_FOUND)

@@ -903,7 +903,7 @@ public:
   virtual MessageType GetMessageType() const { return JoinChatNotifyType; }
   std::string link;
   bool success = false;
-  std::string chatId; // the joined chat
+  std::string chatId; // the joined chat, empty: asked to join, an admin has to approve
   std::string error; // why not, for the user
 };
 

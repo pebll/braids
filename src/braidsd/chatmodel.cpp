@@ -1060,7 +1060,8 @@ void ChatModel::OnServiceMessage(std::shared_ptr<ServiceMessage> p_ServiceMessag
     case JoinChatNotifyType:
       {
         std::shared_ptr<JoinChatNotify> joinChatNotify = std::static_pointer_cast<JoinChatNotify>(p_ServiceMessage);
-        if (joinChatNotify->success && !account.chatInfos.count(joinChatNotify->chatId))
+        if (joinChatNotify->success && !joinChatNotify->chatId.empty() &&
+            !account.chatInfos.count(joinChatNotify->chatId))
         {
           // make sure the chat shows up even if the protocol does not report it by itself
           std::shared_ptr<GetChatsRequest> getChatsRequest = std::make_shared<GetChatsRequest>();

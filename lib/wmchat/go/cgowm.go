@@ -12,7 +12,8 @@ package main
 // #include <stdlib.h>
 // extern void WmNewContactsNotify(int p_ConnId, char* p_ChatId, char* p_Name, char* p_Phone, int p_IsSelf, int p_IsAlias, int p_Notify);
 // extern void WmNewChatsNotify(int p_ConnId, char* p_ChatId, int p_IsUnread, int p_IsMuted, int p_IsPinned, int p_IsArchived, int p_LastMessageTime);
-// extern void WmNewGroupMembersNotify(int p_ConnId, char* p_ChatId, char* p_MembersJson);
+// extern void WmNewGroupMembersNotify(int p_ConnId, char* p_ChatId, char* p_MembersJson, int p_CanAdd, char* p_CanRemove);
+// extern void WmEditMembersNotify(int p_ConnId, char* p_ChatId, char* p_UserIds, int p_Remove, int p_Success, char* p_Error);
 // extern void WmNewPollMessageNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, char* p_SenderId, int p_FromMe, int p_TimeSent, int p_IsRead, char* p_Poll);
 // extern void WmNewPollNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, char* p_VoterId, char* p_OptionIdsJson, int p_Closed);
 // extern void WmPollAddOptionNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, char* p_OptionJson);
@@ -99,6 +100,11 @@ func CWmGetMessages(connId int, chatId *C.char, limit int, fromMsgId *C.char, ow
 //export CWmSendMessage
 func CWmSendMessage(connId int, chatId *C.char, text *C.char, quotedId *C.char, quotedText *C.char, quotedSender *C.char, quotedChatId *C.char, filePath *C.char, fileType *C.char, editMsgId *C.char, editMsgSent int, mentionsJson *C.char) int {
 	return WmSendMessage(connId, C.GoString(chatId), C.GoString(text), C.GoString(quotedId), C.GoString(quotedText), C.GoString(quotedSender), C.GoString(quotedChatId), C.GoString(filePath), C.GoString(fileType), C.GoString(editMsgId), editMsgSent, C.GoString(mentionsJson))
+}
+
+//export CWmEditMembers
+func CWmEditMembers(connId int, chatId *C.char, userIds *C.char, remove int) int {
+	return WmEditMembers(connId, C.GoString(chatId), C.GoString(userIds), remove != 0)
 }
 
 //export CWmGetGroupMembers
@@ -240,8 +246,12 @@ func CWmSetDescriptionNotify(connId int, chatId string, description string, succ
 	C.WmSetDescriptionNotify(C.int(connId), C.CString(chatId), C.CString(description), C.int(BoolToInt(success)), C.CString(errText))
 }
 
-func CWmNewGroupMembersNotify(connId int, chatId string, membersJson string) {
-	C.WmNewGroupMembersNotify(C.int(connId), C.CString(chatId), C.CString(membersJson))
+func CWmNewGroupMembersNotify(connId int, chatId string, membersJson string, canAdd bool, canRemove string) {
+	C.WmNewGroupMembersNotify(C.int(connId), C.CString(chatId), C.CString(membersJson), C.int(BoolToInt(canAdd)), C.CString(canRemove))
+}
+
+func CWmEditMembersNotify(connId int, chatId string, userIds string, remove bool, success bool, errText string) {
+	C.WmEditMembersNotify(C.int(connId), C.CString(chatId), C.CString(userIds), C.int(BoolToInt(remove)), C.int(BoolToInt(success)), C.CString(errText))
 }
 
 func CWmNewMessagesNotify(connId int, chatId string, msgId string, senderId string, text string, fromMe int, quotedId string, fileId string, filePath string, fileStatus int, timeSent int, isRead int, isEdited int) {

@@ -1183,7 +1183,8 @@ void DuChat::PerformRequest(std::shared_ptr<RequestMessage> p_RequestMessage)
 
     case JoinChatRequestType:
       {
-        // test groups: https://dummy.example/join/<Name> joins "<Name>"
+        // test groups: https://dummy.example/join/<Name> joins "<Name>",
+        // "approval" only asks to join
         std::shared_ptr<JoinChatRequest> joinChatRequest = std::static_pointer_cast<JoinChatRequest>(p_RequestMessage);
         static const std::string s_Prefix = "https://dummy.example/join/";
         std::shared_ptr<JoinChatNotify> joinChatNotify = std::make_shared<JoinChatNotify>(m_ProfileId);
@@ -1194,6 +1195,13 @@ void DuChat::PerformRequest(std::shared_ptr<RequestMessage> p_RequestMessage)
         if (name.empty())
         {
           joinChatNotify->error = "Not a Dummy invite link (https://dummy.example/join/Name).";
+          m_MessageHandler(joinChatNotify);
+          break;
+        }
+
+        if (name == "approval") // an admin has to approve
+        {
+          joinChatNotify->success = true;
           m_MessageHandler(joinChatNotify);
           break;
         }

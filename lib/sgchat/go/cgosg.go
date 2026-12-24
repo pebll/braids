@@ -11,7 +11,9 @@ package main
 // #cgo darwin LDFLAGS: -Wl,-undefined,dynamic_lookup
 // extern void SgNewContactsNotify(int p_ConnId, char* p_ChatId, char* p_Name, char* p_Phone, int p_IsSelf, int p_IsAlias, int p_Notify);
 // extern void SgNewChatsNotify(int p_ConnId, char* p_ChatId, int p_IsUnread, int p_IsMuted, int p_IsPinned, int p_IsArchived, int p_LastMessageTime);
-// extern void SgNewGroupMembersNotify(int p_ConnId, char* p_ChatId, char* p_MembersJson);
+// extern void SgNewGroupMembersNotify(int p_ConnId, char* p_ChatId, char* p_MembersJson, int p_CanAdd, char* p_CanRemove);
+// extern void SgEditMembersNotify(int p_ConnId, char* p_ChatId, char* p_UserIds, int p_Remove, int p_Success, char* p_Error);
+// extern void SgJoinChatNotify(int p_ConnId, char* p_Link, int p_Success, char* p_ChatId, char* p_Error);
 // extern void SgNewPollMessageNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, char* p_SenderId, int p_FromMe, int p_TimeSent, int p_IsRead, char* p_Poll);
 // extern void SgNewPollNotify(int p_ConnId, char* p_ChatId, char* p_MsgId, char* p_VoterId, char* p_OptionIdsJson, int p_Closed);
 // extern void SgNewAvatarNotify(int p_ConnId, char* p_Id, char* p_FilePath, int p_Full);
@@ -116,6 +118,16 @@ func CSgCreateGroup(connId int, name *C.char, userIds *C.char) int {
 	return SgCreateGroup(connId, C.GoString(name), C.GoString(userIds))
 }
 
+//export CSgJoinChat
+func CSgJoinChat(connId int, link *C.char) int {
+	return SgJoinChat(connId, C.GoString(link))
+}
+
+//export CSgEditMembers
+func CSgEditMembers(connId int, chatId *C.char, userIds *C.char, remove int) int {
+	return SgEditMembers(connId, C.GoString(chatId), C.GoString(userIds), remove != 0)
+}
+
 //export CSgGetGroupMembers
 func CSgGetGroupMembers(connId int, chatId *C.char) int {
 	return SgGetGroupMembers(connId, C.GoString(chatId))
@@ -208,8 +220,16 @@ func CSgCreateGroupNotify(connId int, name string, success bool, chatId string, 
 	C.SgCreateGroupNotify(C.int(connId), C.CString(name), C.int(BoolToInt(success)), C.CString(chatId), C.CString(errText))
 }
 
-func CSgNewGroupMembersNotify(connId int, chatId string, membersJson string) {
-	C.SgNewGroupMembersNotify(C.int(connId), C.CString(chatId), C.CString(membersJson))
+func CSgNewGroupMembersNotify(connId int, chatId string, membersJson string, canAdd bool, canRemove string) {
+	C.SgNewGroupMembersNotify(C.int(connId), C.CString(chatId), C.CString(membersJson), C.int(BoolToInt(canAdd)), C.CString(canRemove))
+}
+
+func CSgEditMembersNotify(connId int, chatId string, userIds string, remove bool, success bool, errText string) {
+	C.SgEditMembersNotify(C.int(connId), C.CString(chatId), C.CString(userIds), C.int(BoolToInt(remove)), C.int(BoolToInt(success)), C.CString(errText))
+}
+
+func CSgJoinChatNotify(connId int, link string, success bool, chatId string, errText string) {
+	C.SgJoinChatNotify(C.int(connId), C.CString(link), C.int(BoolToInt(success)), C.CString(chatId), C.CString(errText))
 }
 
 func CSgNewMessagesNotify(connId int, chatId string, msgId string, senderId string, text string, fromMe int, quotedId string, fileId string, filePath string, fileStatus int, timeSent int, isRead int, isEdited int) {

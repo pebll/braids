@@ -7,6 +7,11 @@ release workflow publishes the section of a version as its release notes.
 ## [Unreleased]
 
 ### New
+- Add and remove group members in Telegram, WhatsApp and Signal groups too,
+  where your rights in the group allow it (group info → Members).
+- Signal: join a group by its link (https://signal.group/#…), from
+  "Join a group" or by clicking the link in a message. Where an admin has to
+  approve new members, braids asks to join and says so (Telegram too).
 - Polls: the preset "Find a date" makes the options from a sentence ("Every
   Sat, Sun at 18:00 for the next 3 weeks"), with "I can’t on any of these
   dates" and "I’m not interested" as extra answers. (#84)

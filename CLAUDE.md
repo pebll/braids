@@ -202,10 +202,14 @@ Scheduled-later features are in `doc/BACKLOG.md`.
   `resetidentity`.
 - Matrix built with Go 1.27+ loses the voice marker of encrypted voice messages
   (mautrix's canonicaljson uses json/v2 there); CI and releases use Go 1.26.
+- Joining Signal groups by link: `JoinGroupWithLink` in the vendored signalmeow
+  (`groupjoin.go`, braids' own, kept in `ext/nchat-signal.patch`); the link's
+  password must not get into the log. `chat.joined` with success and no
+  `chatId`: an admin has to approve. Dummy: `https://dummy.example/join/approval`.
 - Group members: `EditMembersRequest` / `EditMembersNotify` (protocol.h,
-  `FeatureEditMembers`, Matrix only: invite / kick), API `members.add`,
+  `FeatureEditMembers`, all messengers; Matrix: invite / kick), API `members.add`,
   `members.remove`, `members.edited`; `NewGroupMembersNotify.canAdd` /
-  `canRemove` come from the room's power levels. Dummy: The Office, self may
+  `canRemove` come from the group's rights. Dummy: The Office, self may
   remove anyone but Michael.
 
 ## Agent skills

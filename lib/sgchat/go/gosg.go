@@ -2824,7 +2824,8 @@ func SgGetGroupMembers(connId int, chatId string) int {
 		LOG_WARNING(fmt.Sprintf("marshal group members err %#v", jsonErr))
 		return -1
 	}
-	CSgNewGroupMembersNotify(connId, chatId, string(membersJsonBytes))
+	canAdd, canRemove := groupPermissions(group, client.Store.ACI)
+	CSgNewGroupMembersNotify(connId, chatId, string(membersJsonBytes), canAdd, canRemove)
 
 	return 0
 }
