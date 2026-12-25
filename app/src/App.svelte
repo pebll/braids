@@ -34,6 +34,7 @@
   import { ACCOUNT_ACTIONS, actionFor, type Action } from './lib/keybinds.svelte';
   import { settings } from './lib/settings.svelte';
   import { store } from './lib/store.svelte';
+  import { tips } from './lib/tips.svelte';
   import { ui } from './lib/ui.svelte';
 
   let conversation: Conversation | undefined = $state();
@@ -217,6 +218,7 @@
       case 'nextUnread':
         // through all chats, not only the ones matching a search
         store.search = '';
+        tips.used('nextUnread');
         nextUnread();
         return true;
       case 'editLast':
@@ -268,6 +270,17 @@
         return true;
     }
   }
+
+  ui.runAction = run;
+
+  // features used from the interface need no tip any more
+  $effect(() => {
+    if (ui.media && !ui.media.chatKey) tips.used('media');
+    if (ui.forward) tips.used('forward');
+    if (ui.replyPrivately) tips.used('replyPrivately');
+    if (ui.shortcuts) tips.used('shortcuts');
+    if (store.search) tips.used('search');
+  });
 
   const TEXT_SIZES: number[] = [70, 80, 90, 100, 110, 125, 150];
   function setTextSize(delta: number, exact?: number) {

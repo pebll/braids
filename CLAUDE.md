@@ -213,6 +213,11 @@ Scheduled-later features are in `doc/BACKLOG.md`.
   `resetidentity`.
 - Matrix built with Go 1.27+ loses the voice marker of encrypted voice messages
   (mautrix's canonicaljson uses json/v2 there); CI and releases use Go 1.26.
+- Tips: `app/src/lib/tips.svelte.ts` (list and one-a-day logic), `TipCard.svelte`,
+  Settings → Tips; `tips.used(id)` where a feature is used. A release with a
+  new feature worth a tip adds it at the top of `TIPS` (at most one per
+  release). To see one now: in localStorage `braids.settings.v1`, set
+  `tipState.firstDay` and `lastDay` to another day.
 - Joining Signal groups by link: `JoinGroupWithLink` in the vendored signalmeow
   (`groupjoin.go`, braids' own, kept in `ext/nchat-signal.patch`); the link's
   password must not get into the log. `chat.joined` with success and no

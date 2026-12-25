@@ -7,6 +7,7 @@
 -->
 <script lang="ts">
   import { Bell, Bug, CircleHelp, Code, ExternalLink, FileText, ListTodo, ScrollText, ChevronLeft, Info, Keyboard, Lightbulb, Monitor, Moon, Pencil, Plus, RotateCcw, Settings as SettingsIcon, ShieldAlert, ShieldCheck, Sun, Trash2, Users, X } from '@lucide/svelte';
+  import { tick } from 'svelte';
   import * as api from '../lib/api';
   import { errorTopic, openHelp } from '../lib/help';
   import { ACCOUNT_COLORS, protocolMeta } from '../lib/protocols';
@@ -16,9 +17,11 @@
   import { EMPHASIS_PRESETS, validEmphasis, type EmphasisPreset } from '../lib/format';
   import { settings, type TextSize, type Theme } from '../lib/settings.svelte';
   import { store } from '../lib/store.svelte';
+  import { TIPS, type Tip } from '../lib/tips.svelte';
   import { ui } from '../lib/ui.svelte';
   import Logo from './Logo.svelte';
   import ProtocolBadge from './ProtocolBadge.svelte';
+  import TipText from './TipText.svelte';
 
   const ISSUES = 'https://github.com/pebll/braids/issues';
   const CHANGELOG = 'https://github.com/pebll/braids/blob/main/CHANGELOG.md';
@@ -31,6 +34,7 @@
     { id: 'notifications', label: 'Notifications', icon: Bell },
     { id: 'keyboard', label: 'Keyboard', icon: Keyboard },
     { id: 'accounts', label: 'Accounts', icon: Users },
+    { id: 'tips', label: 'Tips', icon: Lightbulb },
     { id: 'about', label: 'About', icon: Info },
   ];
 
@@ -220,6 +224,30 @@
     ui.settingsAccount = '';
   }
 
+  // "Show me" of a tip: what it shows is behind this dialog
+  async function showTip(t: Tip) {
+    close();
+    await tick();
+    t.show?.();
+  }
+
+  // opened at a setting: scrolled to and highlighted for a moment
+  let pane: HTMLDivElement | undefined = $state();
+  $effect(() => {
+    void [ui.settingsSection, ui.settingsAccount]; // each section starts at the top
+    if (pane) pane.scrollTop = 0;
+  });
+  $effect(() => {
+    const target = ui.settingsTarget;
+    if (!target || !pane) return;
+    const row = pane.querySelector<HTMLElement>(`[data-setting="${target}"]`);
+    ui.settingsTarget = '';
+    if (!row) return;
+    row.scrollIntoView({ block: 'center' });
+    row.classList.add('target');
+    setTimeout(() => row.classList.remove('target'), 2500);
+  });
+
   const themes: { id: Theme; label: string; icon: any }[] = [
     { id: 'system', label: 'System', icon: Monitor },
     { id: 'light', label: 'Light', icon: Sun },
@@ -247,7 +275,7 @@
       {/each}
       <button class="help-link" onclick={() => openHelp()}><CircleHelp size={16} />Help & FAQ<ExternalLink size={13} /></button>
     </nav>
-    <div class="pane scroll">
+    <div class="pane scroll" bind:this={pane}>
       <button class="icon-btn close" aria-label="Close settings" onclick={close}><X size={18} /></button>
 
       {#if ui.settingsSection === 'general'}
@@ -290,7 +318,7 @@
           <div class="row-text"><b>Preview chats on hover</b><span>Rest the pointer on a chat to read its new messages without opening it (they stay unread).</span></div>
           <button class="toggle" role="switch" aria-checked={settings.chatPreview} aria-label="Preview chats on hover" onclick={() => set('chatPreview', !settings.chatPreview)}></button>
         </div>
-        <div class="row">
+        <div class="row" data-setting="emphasis">
           <div class="row-text"><b>Bold and italic</b><span>How you mark them when typing: {emphasisExample}. braids converts them for each messenger.</span></div>
           <select class="emphasis-select" aria-label="Bold and italic markers" value={settings.emphasisPreset}
             onchange={(e) => set('emphasisPreset', (e.target as HTMLSelectElement).value as EmphasisPreset)}>
@@ -328,7 +356,7 @@
           </div>
         {/if}
         {#if api.isTauri}
-          <div class="row">
+          <div class="row" data-setting="tray">
             <div class="row-text"><b>Keep running in the tray when the window is closed</b><span>You’ll keep getting notifications.</span></div>
             <button class="toggle" role="switch" aria-checked={settings.closeToTray} aria-label="Keep running in tray" onclick={() => set('closeToTray', !settings.closeToTray)}></button>
           </div>
@@ -468,6 +496,20 @@
         <div class="buttons">
           <button class="btn" onclick={() => { close(); store.wizardSetupId = 'new'; }}><Plus size={16} />Add account</button>
         </div>
+      {:else if ui.settingsSection === 'tips'}
+        <h2>Tips</h2>
+        <div class="row">
+          <div class="row-text"><b>Tip of the day</b><span>One at a time below the chat list, about features you have not used yet.</span></div>
+          <button class="toggle" role="switch" aria-checked={settings.tips} aria-label="Tip of the day" onclick={() => set('tips', !settings.tips)}></button>
+        </div>
+        <ul class="tips">
+          {#each TIPS as t (t.id)}
+            <li data-tip={t.id}>
+              <span><TipText tip={t} /></span>
+              {#if t.show}<button class="btn sm" onclick={() => showTip(t)}>Show me</button>{/if}
+            </li>
+          {/each}
+        </ul>
       {:else if ui.settingsSection === 'about'}
         <div class="about">
           <Logo size={56} />
@@ -543,6 +585,11 @@
   .emphasis-custom input { width: 56px; font-family: var(--mono); text-align: center; }
   .custom-size { display: flex; align-items: center; gap: 4px; color: var(--text-2); }
   .custom-size input { width: 64px; }
+  .row:global(.target) { background: var(--accent-soft); box-shadow: 0 0 0 8px var(--accent-soft); border-radius: 2px; }
+  .tips { list-style: none; margin: 0; padding: 0 0 12px; }
+  .tips li { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 52px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 14px; line-height: 1.45; }
+  .tips li span { min-width: 0; }
+  .tips .btn { flex-shrink: 0; }
   .section { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); margin-top: 16px; }
   .keys { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
   .shortcuts-head { display: flex; align-items: center; justify-content: space-between; }

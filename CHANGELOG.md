@@ -6,6 +6,15 @@ release workflow publishes the section of a version as its release notes.
 
 ## [Unreleased]
 
+### New
+- Tips: a card below the chat list shows one feature worth knowing per day,
+  from the day after the first start (or the update). Features you already
+  used are left out. All tips are in Settings → Tips, where the daily tip can
+  be turned off.
+
+### Fixed
+- Settings: a section opened scrolled down when the one before was.
+
 ## [0.5.0] - 2026-12-24
 
 ### New
