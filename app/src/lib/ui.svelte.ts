@@ -5,6 +5,7 @@
 // braids is distributed under the GNU AGPL v3 license, see LICENSE for details.
 
 import * as api from './api';
+import type { Action } from './keybinds.svelte';
 import { settings } from './settings.svelte';
 import type { Message } from './types';
 
@@ -39,6 +40,7 @@ class Ui {
   settingsOpen = $state(false);
   settingsSection = $state('general');
   settingsAccount = $state('');
+  settingsTarget = $state(''); // the setting (data-setting) to scroll to and highlight
   newChatOpen = $state(false);
   joinLink = $state(''); // opens the New chat dialog on "Join a group" with this link
   drawerOpen = $state(false); // sidebar as drawer (narrow layout)
@@ -57,6 +59,7 @@ class Ui {
   // (Shift+click selects the range from it)
   selection = $state<{ chatKey: string; ids: string[]; anchor: string } | null>(null);
   pollFor = $state(''); // chat key a new poll is being made for (dialog open)
+  pollDates = false; // the new poll starts with "Find a date"
   addMembersFor = $state(''); // chat key people are being added to (dialog open)
   shortcuts = $state(false); // keyboard shortcuts overview open
   media = $state<{ chatKey: string } | null>(null); // shared media dialog: of a chat, or all ('')
@@ -76,6 +79,8 @@ class Ui {
   // move: highlight the next / previous; focus: at the open chat; first: a
   // light highlight on the first chat (after a "go to")
   list: { move(delta: number): void; focus(): void; first(): void } | null = null;
+  // set by the app: runs a shortcut's action
+  runAction: ((action: Action) => boolean) | null = null;
   // set by the mounted conversation: scroll it a step down (1) or up (-1)
   conversation: { scroll(direction: number): void } | null = null;
 

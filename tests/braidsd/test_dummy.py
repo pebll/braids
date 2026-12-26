@@ -294,11 +294,13 @@ def main():
         check(left["lastUserMessage"]["id"] == before["lastUserMessage"]["id"] and left["unreadEvents"] == 2
               and left["lastActivity"] > before["lastActivity"], "someone left: the last message stays known")
 
-        # security notices (#82): in chats there are, and no quiet events
+        # security notices (#82): in chats there are, quiet like group events (#89)
         d.call("messages.send", {"accountId": account_id, "chatId": "Michael_0", "text": "/security Kevin_0"})
         notice = d.wait_event("message.added", lambda p: p["chatId"] == "Kevin_0" and p["system"])
         check(notice["isSecurityNotice"] and notice["system"] == "security number changed", "security notice")
-        check(chat_of("Kevin_0")["lastUserMessage"] is None, "a security notice counts as news")
+        kevin_now = chat_of("Kevin_0")
+        check(kevin_now["lastMessage"]["isSecurityNotice"] and kevin_now["lastUserMessage"]["id"] == kevin["lastMessage"]["id"]
+              and kevin_now["unreadCount"] == 2 and kevin_now["unreadEvents"] == 1, "the last message before a security notice")
         d.call("messages.send", {"accountId": account_id, "chatId": "Michael_0", "text": "/security Nobody_0"})
         try:
             ev = d.wait_event(("message.added", "chat.updated"),

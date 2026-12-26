@@ -33,6 +33,7 @@ endmacro()
 # Unit tests
 add_unit_test(test001)
 add_unit_test(test002)
+add_unit_test(test003)
 
 # Go unit tests for the Matrix protocol
 if(HAS_MATRIX)

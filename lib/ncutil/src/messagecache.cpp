@@ -927,9 +927,8 @@ std::map<std::string, ChatMessage> MessageCache::GetLastBeforeEventsSync(const s
   std::vector<std::pair<std::string, std::string>> ids;
   try
   {
-    // bracketed texts are group events, except calls and security notices
-    const std::string isEvent = "(text LIKE '[%]' AND COALESCE(fileInfo, '') = '' AND text NOT LIKE '[Call:%'"
-      " AND text <> '[Security number changed]')";
+    // bracketed texts are group events and security notices, except calls
+    const std::string isEvent = "(text LIKE '[%]' AND COALESCE(fileInfo, '') = '' AND text NOT LIKE '[Call:%')";
     // *INDENT-OFF*
     *m_Dbs[p_ProfileId] <<
       "WITH l AS (SELECT chatId, MAX(CASE WHEN NOT " + isEvent + " THEN timeSent END) AS t, MAX(timeSent) AS latest"
@@ -1661,8 +1660,9 @@ void MessageCache::PerformRequest(std::shared_ptr<Request> p_Request)
               chatIdArchived[chatId] = isArchived;
             };
 
+          // a security notice alone does not make a chat, nor move it up (#89)
           *m_Dbs[profileId] << "SELECT chatId, MAX(timeSent), isOutgoing, isRead FROM " + s_TableMessages + " "
-            "GROUP BY chatId;" >>
+            "WHERE COALESCE(text, '') <> '[Security number changed]' GROUP BY chatId;" >>
             [&](const std::string& chatId, int64_t timeSent, int32_t isOutgoing, int32_t isRead)
             {
               if (noFilter || fetchChatsRequest->chatIds.count(chatId))

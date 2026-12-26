@@ -210,7 +210,7 @@ static std::string SystemText(const ChatMessage& p_ChatMessage)
 }
 
 // The contact's encryption identity changed: a new phone, a reinstalled app,
-// or someone else (#82). A system message, but not a quiet group event.
+// or someone else (#82). Quiet like group events (#89).
 static bool IsSecurityNotice(const ChatMessage& p_ChatMessage)
 {
   return p_ChatMessage.fileInfo.empty() && (p_ChatMessage.text == "[Security number changed]");
@@ -218,7 +218,7 @@ static bool IsSecurityNotice(const ChatMessage& p_ChatMessage)
 
 static bool IsQuietEvent(const ChatMessage& p_ChatMessage)
 {
-  return !IsSecurityNotice(p_ChatMessage) && !SystemText(p_ChatMessage).empty();
+  return !SystemText(p_ChatMessage).empty();
 }
 
 // Calls arrive from the protocols as "[Call:<voice|video|call>:<status>:<seconds>]"
@@ -1497,8 +1497,9 @@ void ChatModel::OnNewMessages(const std::string& p_AccountId, std::shared_ptr<Ne
   ChatState& chat = account.chats[chatId];
   const bool isPage = p_Notify->sequence || p_Notify->cached;
 
-  // a security notice is for chats there are, it does not make one (#82)
-  if (!isPage && !account.chatInfos.count(chatId) && !p_Notify->chatMessages.empty() &&
+  // a security notice is for chats there are, it does not make one (#82);
+  // live messages may be marked as a sequence too (#89)
+  if (!p_Notify->cached && !account.chatInfos.count(chatId) && !p_Notify->chatMessages.empty() &&
       std::all_of(p_Notify->chatMessages.begin(), p_Notify->chatMessages.end(), IsSecurityNotice))
   {
     return;
@@ -3624,8 +3625,8 @@ json ChatModel::ChatToJson(const std::string& p_AccountId, const ChatInfo& p_Cha
   const ChatMessage* lastMessage = GetLastMessage(p_AccountId, p_ChatInfo.id);
   int64_t lastActivity = (lastMessage != nullptr) ? lastMessage->timeSent : p_ChatInfo.lastMessageTime;
 
-  // newer group events (joined, left, ...): the last message before them, so
-  // that the app can leave the chat where it was (#78)
+  // newer group events (joined, left, ...) or security notices: the last
+  // message before them, so that the app can leave the chat where it was (#78, #89)
   const ChatMessage* lastUserMessage = nullptr;
   if ((lastMessage != nullptr) && IsQuietEvent(*lastMessage))
   {

@@ -6,6 +6,24 @@ release workflow publishes the section of a version as its release notes.
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-26
+
+### New
+- Tips: a card below the chat list shows one feature worth knowing per day,
+  from the day after the first start (or the update). Features you already
+  used are left out. All tips are in Settings → Tips, where the daily tip can
+  be turned off.
+
+### Changed
+- A contact's changed security number no longer moves the chat up or counts as
+  unread, like group events. Settings → Notifications can turn that back on.
+  (#89)
+
+### Fixed
+- Security number changes of people you have no chat with opened a new, empty
+  chat. Chats opened that way are gone after the update. (#89)
+- Settings: a section opened scrolled down when the one before was.
+
 ## [0.5.0] - 2026-12-24
 
 ### New

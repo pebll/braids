@@ -17,6 +17,7 @@
   import { internalToMarkdown, markdownToInternal, senderColor } from '../lib/format';
   import { settings } from '../lib/settings.svelte';
   import { splitKey, store } from '../lib/store.svelte';
+  import { tips } from '../lib/tips.svelte';
   import { ui } from '../lib/ui.svelte';
   import Avatar from './Avatar.svelte';
   import EmojiPicker from './EmojiPicker.svelte';
@@ -281,6 +282,7 @@
     // **bold** and *italic* as typed, in the messages' format (#75)
     const body = markdownToInternal(text.trim(), settings.emphasis);
     if (sending || (!body && !attachments.length)) return;
+    if (body !== text.trim()) tips.used('emphasis');
     sending = true;
     const key = chatKey;
     try {

@@ -15,6 +15,7 @@
   import * as api from '../lib/api';
   import { addDays, dateInput, dateOptions } from '../lib/dates';
   import { splitKey, store } from '../lib/store.svelte';
+  import { tips } from '../lib/tips.svelte';
   import { ui } from '../lib/ui.svelte';
 
   let { chatKey }: { chatKey: string } = $props();
@@ -60,11 +61,18 @@
     if (p === preset) return;
     preset = p;
     if (p === 'dates') {
+      tips.used('findDate');
       multiple = true;
       if (!question.trim()) question = 'When can you make it?';
     } else {
       options = ['', ''];
     }
+  }
+
+  // opened from the tip about it
+  if (ui.pollDates) {
+    ui.pollDates = false;
+    setPreset('dates');
   }
 
   function toggleDay(d: number) {

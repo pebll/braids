@@ -19,9 +19,11 @@
   import { settings } from '../lib/settings.svelte';
   import { chatKey, fileMime, fileReady, isVoiceNote, store } from '../lib/store.svelte';
   import type { Chat, Message } from '../lib/types';
+  import { tips } from '../lib/tips.svelte';
   import { ui } from '../lib/ui.svelte';
   import Avatar from './Avatar.svelte';
   import Braid from './Braid.svelte';
+  import TipCard from './TipCard.svelte';
   import ChatPreview from './ChatPreview.svelte';
 
   let searchInput: HTMLInputElement | undefined = $state();
@@ -66,6 +68,7 @@
       // no room next to the list (narrow layout): no preview
       if (left + 340 > window.innerWidth / zoom) return;
       hovered = { key, top: r.top / zoom, left };
+      tips.used('preview');
     }, PREVIEW_DELAY);
   }
 
@@ -398,7 +401,7 @@
         tabindex="-1"
         onclick={() => open(c)}
         onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); open(c); } }}
-        oncontextmenu={(e) => { e.preventDefault(); endPreview(); ui.openMenu(e, chatMenu(c)); }}
+        oncontextmenu={(e) => { e.preventDefault(); endPreview(); tips.used('chatMenu'); ui.openMenu(e, chatMenu(c)); }}
         onpointerenter={(e) => hoverStart(e, key)}
         onpointerleave={endPreview}
       >
@@ -426,7 +429,7 @@
             {#if store.isUnread(c)}
               {@const n = store.chatUnread(c)}
               <span class="unread-count" class:muted={store.isQuiet(c) || store.eventsOnly(c)}
-                title={store.eventsOnly(c) ? `${n} new group ${n === 1 ? 'event' : 'events'}` : `${n} unread`}>{n > 999 ? '999+' : n}</span>
+                title={store.eventsOnly(c) ? `${n} new ${n === 1 ? 'event' : 'events'}` : `${n} unread`}>{n > 999 ? '999+' : n}</span>
             {/if}
           </div>
         </div>
@@ -479,6 +482,7 @@
       </div>
     {/if}
   </div>
+  <TipCard />
 </section>
 {#if hovered && hoveredChat}<ChatPreview chat={hoveredChat} top={hovered.top} left={hovered.left} />{/if}
 

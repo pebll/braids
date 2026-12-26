@@ -1403,10 +1403,25 @@ try {
     await toggleEvents();
 
     // a contact's security number changed (#82)
+    // quiet, unless the setting says otherwise (#89)
+    const jimRow = page.locator('.chatlist .row', { has: page.locator('.name', { hasText: /^Jim$/ }) });
+    const jimAt = (await names()).indexOf('Jim');
+    const jimText = await jimRow.textContent();
     await tripBox.fill('/security Jim_0');
     await tripBox.press('Enter');
-    await page.waitForTimeout(500);
-    await page.getByRole('option', { name: /Jim/ }).first().click();
+    await page.waitForTimeout(700);
+    check((await names()).indexOf('Jim') === jimAt && (await jimRow.textContent()) === jimText, 'security number changed: the chat stays put, nothing new');
+    const noticesSwitch = async () => {
+      await page.locator('.sidebar').getByRole('button', { name: 'Settings' }).click();
+      await page.getByRole('button', { name: 'Notifications', exact: true }).click();
+      await page.getByRole('switch', { name: 'Security number changes count as new' }).click();
+      await page.keyboard.press('Escape');
+    };
+    await noticesSwitch();
+    await jimRow.locator('.unread-count').waitFor();
+    check((await names()).indexOf('Jim') <= 1 && /security number changed/i.test(await jimRow.textContent()), 'security notices count as new when set');
+    await noticesSwitch();
+    await jimRow.click();
     await page.locator('.security', { hasText: 'Your security number with Jim changed' }).waitFor();
     check(true, 'security notice in the chat');
     await shot('security-notice');
@@ -1583,6 +1598,79 @@ try {
   check(!(await page.getByRole('button', { name: 'Verify with another device' }).count()), 'verification: the device shows as verified');
   await page.getByRole('button', { name: 'Back to accounts' }).click();
 
+  // tips (0.5.1): one a day, from the day after the first start
+  const KEY = 'braids.settings.v1';
+  const readSettings = () => page.evaluate((k) => JSON.parse(localStorage.getItem(k)), KEY);
+  const restart = async (tipState, more = {}) => {
+    await page.evaluate(([k, t, m]) => {
+      const saved = JSON.parse(localStorage.getItem(k));
+      localStorage.setItem(k, JSON.stringify({ ...saved, ...m, tipState: { ...saved.tipState, ...t } }));
+    }, [KEY, tipState, more]);
+    await page.reload();
+    await page.locator('.chatlist .row').first().waitFor();
+    await page.waitForFunction(() => window.__braids.store.synced && window.__braids.store.focused);
+    await page.waitForTimeout(200);
+  };
+  const tip = page.getByRole('complementary', { name: 'Tip' });
+  const tipStart = (await readSettings()).tipState;
+  check(!!tipStart.firstDay && !tipStart.lastDay && !(await tip.count()), 'tips: none on the first day');
+  check(['media', 'forward', 'shortcuts', 'search', 'chatMenu', 'emphasis', 'findDate'].every((t) => tipStart.done.includes(t)), `tips: features used above need no tip (${tipStart.done.join(', ')})`);
+  const YESTERDAY = '2020-1-1'; // any other day
+  await restart({ firstDay: YESTERDAY, done: [] }, { categories: {} });
+  check((await tip.textContent()).includes('jumps to the next unread chat') && (await tip.locator('kbd').allTextContents()).join('+') === 'Ctrl+N', 'tips: the first one the day after, with its shortcut');
+  await shot('tip');
+  await restart({});
+  check((await tip.textContent()).includes('jumps to the next unread chat'), 'tips: stays for the day');
+  await tip.getByRole('button', { name: 'Dismiss tip' }).click();
+  await restart({});
+  check(!(await tip.count()), 'tips: only one a day');
+  await restart({ lastDay: YESTERDAY });
+  check((await tip.textContent()).includes('searches your chats'), 'tips: another one the next day');
+  await page.keyboard.press('Control+Space');
+  await page.keyboard.type('Off');
+  await tip.waitFor({ state: 'detached' });
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => { window.__braids.store.search = ''; });
+  await page.waitForTimeout(100);
+  check(!(await tip.count()), 'tips: gone once the feature is used');
+  await restart({ lastDay: YESTERDAY });
+  await tip.getByRole('button', { name: 'Show me' }).click();
+  await page.getByRole('menuitem', { name: 'Add to favorites' }).waitFor();
+  check(!(await tip.count()), 'tips: "Show me" opens the chat menu');
+  await page.keyboard.press('Escape');
+  await restart({ lastDay: YESTERDAY });
+  await tip.getByRole('button', { name: 'Show me' }).click();
+  await page.getByRole('dialog', { name: /media/i }).waitFor();
+  check(true, 'tips: "Show me" opens the shared media');
+  await page.keyboard.press('Escape');
+  await restart({ lastDay: YESTERDAY, done: tipStart.done.filter((t) => t !== 'emphasis').concat('nextUnread', 'preview', 'replyPrivately') });
+  check((await tip.textContent()).includes('**bold** and *italic*'), 'tips: used ones are left out');
+  await tip.getByRole('button', { name: 'Show me' }).click();
+  await page.locator('.settings [data-setting=emphasis].target').waitFor();
+  check(await page.getByLabel('Bold and italic markers').isVisible(), 'tips: "Show me" opens the setting');
+  await page.locator('.settings nav').getByRole('button', { name: 'Tips' }).click();
+  check(await page.locator('.settings [data-tip]').count() === 11 && await page.locator('.settings .pane').evaluate((el) => el.scrollTop) === 0, 'tips: all of them in Settings, from the top');
+  await shot('settings-tips');
+  await page.keyboard.press('Escape');
+  await page.getByRole('option', { name: /The Office/ }).click();
+  await page.keyboard.press('Control+,');
+  await page.locator('.settings nav').getByRole('button', { name: 'Tips' }).click();
+  await page.locator('[data-tip=findDate]').getByRole('button', { name: 'Show me' }).click();
+  await page.locator('button[aria-pressed=true]', { hasText: 'Find a date' }).waitFor();
+  check(!(await page.locator('.settings').count()), 'tips: "Show me" from Settings starts a "Find a date" poll');
+  await page.keyboard.press('Escape');
+  await restart({ lastDay: YESTERDAY, done: [] });
+  await tip.getByRole('button', { name: 'No more tips' }).click();
+  await restart({ lastDay: YESTERDAY });
+  check(!(await tip.count()) && (await readSettings()).tips === false, 'tips: "No more tips" turns them off');
+  await page.keyboard.press('Control+,');
+  await page.locator('.settings nav').getByRole('button', { name: 'Tips' }).click();
+  await page.getByRole('switch', { name: 'Tip of the day' }).click();
+  await page.keyboard.press('Escape');
+  await tip.waitFor();
+  check(true, 'tips: back on in Settings');
+
+  await page.keyboard.press('Control+,');
   // remove account
   await page.getByRole('button', { name: 'Accounts' }).click();
   await page.locator('.acct-row').first().click();
