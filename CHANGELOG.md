@@ -6,6 +6,8 @@ release workflow publishes the section of a version as its release notes.
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-26
+
 ### New
 - Tips: a card below the chat list shows one feature worth knowing per day,
   from the day after the first start (or the update). Features you already

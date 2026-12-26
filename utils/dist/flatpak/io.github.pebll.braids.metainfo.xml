@@ -83,6 +83,17 @@
     <binary>braids</binary>
   </provides>
   <releases>
+    <release version="0.5.1" date="2026-12-26">
+      <url>https://github.com/pebll/braids/releases/tag/v0.5.1</url>
+      <description>
+        <ul>
+          <li>Tips: a card below the chat list shows one feature worth knowing per day, from the day after the first start (or the update).</li>
+          <li>A contact's changed security number no longer moves the chat up or counts as unread, like group events.</li>
+          <li>Security number changes of people you have no chat with opened a new, empty chat.</li>
+          <li>Settings: a section opened scrolled down when the one before was.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.5.0" date="2026-12-24">
       <url>https://github.com/pebll/braids/releases/tag/v0.5.0</url>
       <description>
