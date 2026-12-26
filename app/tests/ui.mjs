@@ -1403,10 +1403,25 @@ try {
     await toggleEvents();
 
     // a contact's security number changed (#82)
+    // quiet, unless the setting says otherwise (#89)
+    const jimRow = page.locator('.chatlist .row', { has: page.locator('.name', { hasText: /^Jim$/ }) });
+    const jimAt = (await names()).indexOf('Jim');
+    const jimText = await jimRow.textContent();
     await tripBox.fill('/security Jim_0');
     await tripBox.press('Enter');
-    await page.waitForTimeout(500);
-    await page.getByRole('option', { name: /Jim/ }).first().click();
+    await page.waitForTimeout(700);
+    check((await names()).indexOf('Jim') === jimAt && (await jimRow.textContent()) === jimText, 'security number changed: the chat stays put, nothing new');
+    const noticesSwitch = async () => {
+      await page.locator('.sidebar').getByRole('button', { name: 'Settings' }).click();
+      await page.getByRole('button', { name: 'Notifications', exact: true }).click();
+      await page.getByRole('switch', { name: 'Security number changes count as new' }).click();
+      await page.keyboard.press('Escape');
+    };
+    await noticesSwitch();
+    await jimRow.locator('.unread-count').waitFor();
+    check((await names()).indexOf('Jim') <= 1 && /security number changed/i.test(await jimRow.textContent()), 'security notices count as new when set');
+    await noticesSwitch();
+    await jimRow.click();
     await page.locator('.security', { hasText: 'Your security number with Jim changed' }).waitFor();
     check(true, 'security notice in the chat');
     await shot('security-notice');

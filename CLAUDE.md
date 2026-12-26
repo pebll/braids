@@ -208,7 +208,8 @@ Scheduled-later features are in `doc/BACKLOG.md`.
   `/leave <chatId>`.
 - Security notices (#82): protocols send `[Security number changed]` with ids
   `security:…` (no receipts sent), `message.isSecurityNotice`; braidsd leaves
-  them out for unknown chats. Matrix: master keys of direct chat partners
+  them out for unknown chats (`MessageCache` too: a notice alone makes no chat);
+  quiet like group events (app setting `securityNotices`, off, #89). Matrix: master keys of direct chat partners
   (`gomx_security.go`). Dummy: `/security <chatId>`; Matrix test peer:
   `resetidentity`.
 - Matrix built with Go 1.27+ loses the voice marker of encrypted voice messages

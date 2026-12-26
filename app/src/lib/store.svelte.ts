@@ -221,19 +221,21 @@ class Store {
     }
   }
 
-  // The newest messages are group events (joined, left, ...) and the setting
-  // keeps those quiet: the chat stays where its last message put it (#78)
+  // The newest messages are group events (joined, left, ...) or security
+  // notices and the setting for the newest keeps it quiet: the chat stays
+  // where its last message put it (#78, #89)
   quietEvents(c: Chat): boolean {
+    if (c.lastMessage?.isSecurityNotice) return !settings.securityNotices;
     return !settings.groupEvents && !!c.lastUserMessage;
   }
 
   // the time and message the chat list goes by
   activity(c: Chat): number {
-    return this.quietEvents(c) ? c.lastUserMessage!.time : c.lastActivity;
+    return this.quietEvents(c) ? (c.lastUserMessage?.time ?? -1) : c.lastActivity;
   }
 
   shownMessage(c: Chat): Message | null {
-    return this.quietEvents(c) ? c.lastUserMessage! : c.lastMessage;
+    return this.quietEvents(c) ? (c.lastUserMessage ?? null) : c.lastMessage;
   }
 
   // unread as shown: not for quiet group events

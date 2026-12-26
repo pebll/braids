@@ -36,6 +36,7 @@ class Settings {
   textSize = $state<TextSize>(100);
   notifications = $state(true);
   notificationPreview = $state(true);
+  securityNotices = $state(false); // changed security numbers do the same (#89)
   groupEvents = $state(false); // group events (joined, left, ...) move a chat up and count as new (#78)
   closeToTray = $state(true);
   sidebarCollapsed = $state(false);
@@ -71,7 +72,7 @@ class Settings {
   constructor() {
     try {
       const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}');
-      for (const k of ['theme', 'textSize', 'notifications', 'notificationPreview', 'groupEvents', 'closeToTray', 'sidebarCollapsed', 'enterSends', 'emphasisPreset', 'customEmphasis', 'linkPreviews', 'videosExternal', 'checkUpdates', 'chatListWidth', 'favorites', 'sidebarCounts', 'chatPreview', 'accounts', 'categories', 'noticesSeen', 'tips', 'tipState', 'keybinds'] as const) {
+      for (const k of ['theme', 'textSize', 'notifications', 'notificationPreview', 'groupEvents', 'securityNotices', 'closeToTray', 'sidebarCollapsed', 'enterSends', 'emphasisPreset', 'customEmphasis', 'linkPreviews', 'videosExternal', 'checkUpdates', 'chatListWidth', 'favorites', 'sidebarCounts', 'chatPreview', 'accounts', 'categories', 'noticesSeen', 'tips', 'tipState', 'keybinds'] as const) {
         if (saved[k] !== undefined && (k !== 'textSize' || Number.isFinite(saved[k]) && saved[k] >= 50 && saved[k] <= 200)) (this as any)[k] = saved[k];
       }
     } catch {
@@ -87,6 +88,7 @@ class Settings {
         notifications: this.notifications,
         notificationPreview: this.notificationPreview,
         groupEvents: this.groupEvents,
+        securityNotices: this.securityNotices,
         closeToTray: this.closeToTray,
         sidebarCollapsed: this.sidebarCollapsed,
         enterSends: this.enterSends,

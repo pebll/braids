@@ -75,7 +75,7 @@ Objects
      "lastUserMessage": Message | null}
 
 `lastUserMessage` is set while the newest messages are group events (`system`
-messages: joined, left, ...): the last message before them, as far as known,
+messages: joined, left, ..., security notices): the last message before them, as far as known,
 so that clients can keep the chat where it was. Null otherwise.
 
 Protocols report unread state per chat, not counts: `unreadCount` is

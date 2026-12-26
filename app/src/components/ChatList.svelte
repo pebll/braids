@@ -429,7 +429,7 @@
             {#if store.isUnread(c)}
               {@const n = store.chatUnread(c)}
               <span class="unread-count" class:muted={store.isQuiet(c) || store.eventsOnly(c)}
-                title={store.eventsOnly(c) ? `${n} new group ${n === 1 ? 'event' : 'events'}` : `${n} unread`}>{n > 999 ? '999+' : n}</span>
+                title={store.eventsOnly(c) ? `${n} new ${n === 1 ? 'event' : 'events'}` : `${n} unread`}>{n > 999 ? '999+' : n}</span>
             {/if}
           </div>
         </div>

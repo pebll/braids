@@ -764,6 +764,7 @@ void DuChat::PerformRequest(std::shared_ptr<RequestMessage> p_RequestMessage)
           eventMessages->success = true;
           eventMessages->chatId = eventChatId;
           eventMessages->chatMessages = { event };
+          eventMessages->sequence = !isLeave; // as the messengers send them (#89)
           m_MessageHandler(eventMessages);
         }
 
