@@ -541,6 +541,15 @@ static int M4ADurationSec(const std::string& p_Path)
   if (it != s_Durations.end()) return it->second;
 
   int duration = 0;
+  // voice messages are small; skip large files to avoid reading e.g. videos
+  // into memory (the moov atom is within the first/last few MB)
+  struct stat st;
+  if ((stat(p_Path.c_str(), &st) != 0) || (st.st_size <= 0) || (st.st_size > 10 * 1024 * 1024))
+  {
+    s_Durations[p_Path] = 0;
+    return 0;
+  }
+
   const std::string data = FileUtil::ReadFile(p_Path);
   if (data.size() >= 64)
   {
@@ -3908,7 +3917,7 @@ json ChatModel::MessageToJson(const std::string& p_AccountId, const std::string&
 
     // voice messages: the length for previews (Ogg/Opus and M4A/AAC files once downloaded)
     int durationSec = 0;
-    if ((status == FileStatusDownloaded) && !path.empty())
+    if ((status == FileStatusDownloaded) && !path.empty() && (type.find("audio/") == 0))
     {
       if ((type.find("ogg") != std::string::npos) || (type.find("opus") != std::string::npos))
         durationSec = OggOpusDurationSec(path);
