@@ -6,6 +6,14 @@ release workflow publishes the section of a version as its release notes.
 
 ## [Unreleased]
 
+### Fixed
+- Signal: photos and files sent together in one message are all shown, grouped
+  like the other messengers show albums; previously only the first was
+  displayed. (#92)
+- Signal: voice messages (AAC) show their total length and can be seeked by
+  clicking the waveform; the daemon now reads the duration from M4A/MP4
+  containers, not only Ogg/Opus. (#90)
+
 ## [0.5.1] - 2026-12-26
 
 ### New

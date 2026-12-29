@@ -531,6 +531,84 @@ static int OggOpusDurationSec(const std::string& p_Path)
   return duration;
 }
 
+// length of a downloaded M4A/MP4 file (Signal voice messages are AAC in an
+// MP4 container) in seconds, 0 if unknown: the movie header's duration and
+// timescale; remembered per path
+static int M4ADurationSec(const std::string& p_Path)
+{
+  static std::unordered_map<std::string, int> s_Durations;
+  auto it = s_Durations.find(p_Path);
+  if (it != s_Durations.end()) return it->second;
+
+  int duration = 0;
+  const std::string data = FileUtil::ReadFile(p_Path);
+  if (data.size() >= 64)
+  {
+    auto be = [&data](size_t p_Pos, int p_Bytes)
+    {
+      uint64_t value = 0;
+      for (int i = 0; i < p_Bytes; ++i)
+      {
+        value = (value << 8) | static_cast<uint8_t>(data[p_Pos + i]);
+      }
+      return value;
+    };
+
+    // walk top-level atoms to find "moov", then "mvhd" inside it
+    size_t pos = 0;
+    while (pos + 8 <= data.size())
+    {
+      const uint64_t atomSize = be(pos, 4);
+      const std::string atomType = data.substr(pos + 4, 4);
+      if (atomSize < 8 || pos + atomSize > data.size()) break;
+
+      if (atomType == "moov")
+      {
+        size_t inner = pos + 8;
+        const size_t end = pos + atomSize;
+        while (inner + 8 <= end)
+        {
+          const uint64_t innerSize = be(inner, 4);
+          const std::string innerType = data.substr(inner + 4, 4);
+          if (innerSize < 8 || inner + innerSize > end) break;
+
+          if (innerType == "mvhd")
+          {
+            // mvhd: version(1) + flags(3) + creation(4) + modification(4) +
+            // timescale(4) + duration(4) for version 0; 64-bit fields for v1
+            const size_t v = inner + 8;
+            if (v + 20 <= data.size())
+            {
+              const uint8_t version = static_cast<uint8_t>(data[v]);
+              if (version == 1 && v + 32 <= data.size())
+              {
+                const uint64_t timescale = be(v + 20, 4);
+                const uint64_t dur = be(v + 24, 8);
+                if (timescale > 0 && dur > 0)
+                  duration = static_cast<int>((dur + timescale / 2) / timescale);
+              }
+              else if (version == 0)
+              {
+                const uint64_t timescale = be(v + 12, 4);
+                const uint64_t dur = be(v + 16, 4);
+                if (timescale > 0 && dur > 0)
+                  duration = static_cast<int>((dur + timescale / 2) / timescale);
+              }
+            }
+            break;
+          }
+          inner += innerSize;
+        }
+        break;
+      }
+      pos += atomSize;
+    }
+  }
+
+  s_Durations[p_Path] = duration;
+  return duration;
+}
+
 static bool HasLink(const std::string& p_Text)
 {
   return (p_Text.find("://") != std::string::npos) || (p_Text.find("www.") != std::string::npos);
@@ -3828,10 +3906,16 @@ json ChatModel::MessageToJson(const std::string& p_AccountId, const std::string&
       path.clear();
     }
 
-    // voice messages: the length for previews (Ogg/Opus files once downloaded)
-    const int durationSec = ((status == FileStatusDownloaded) && !path.empty() &&
-                             ((type.find("ogg") != std::string::npos) || (type.find("opus") != std::string::npos)))
-      ? OggOpusDurationSec(path) : 0;
+    // voice messages: the length for previews (Ogg/Opus and M4A/AAC files once downloaded)
+    int durationSec = 0;
+    if ((status == FileStatusDownloaded) && !path.empty())
+    {
+      if ((type.find("ogg") != std::string::npos) || (type.find("opus") != std::string::npos))
+        durationSec = OggOpusDurationSec(path);
+      else if ((type.find("aac") != std::string::npos) || (type.find("mp4") != std::string::npos) ||
+               (type.find("m4a") != std::string::npos))
+        durationSec = M4ADurationSec(path);
+    }
 
     file = json{
       { "id", fileInfo.fileId },
