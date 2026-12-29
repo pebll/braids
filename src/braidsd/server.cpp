@@ -23,6 +23,8 @@
 
 // a client that does not read its events is dropped beyond this
 static const size_t s_MaxOutBuf = 64 * 1024 * 1024;
+// a client that sends a line without a newline beyond this is dropped
+static const size_t s_MaxInBuf = 1024 * 1024;
 
 static void SetNonBlocking(int p_Fd)
 {
@@ -289,6 +291,20 @@ void ApiServer::Accept()
     const int fd = accept4(m_ListenFd, nullptr, nullptr, SOCK_CLOEXEC | SOCK_NONBLOCK);
     if (fd == -1) return;
 
+    // defense-in-depth: verify the peer is the same user (the socket is
+    // already 0600, this catches misconfigurations)
+    struct ucred cred;
+    socklen_t credLen = sizeof(cred);
+    if (getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &cred, &credLen) == 0)
+    {
+      if (cred.uid != getuid())
+      {
+        LOG_WARNING("connection from different uid %d, rejecting", cred.uid);
+        close(fd);
+        continue;
+      }
+    }
+
     std::shared_ptr<Connection> connection = std::make_shared<Connection>();
     connection->inFd = fd;
     connection->outFd = fd;
@@ -313,6 +329,11 @@ bool ApiServer::ReadInput(std::shared_ptr<Connection> p_Connection)
   if (len < 0) return (errno == EAGAIN) || (errno == EWOULDBLOCK) || (errno == EINTR);
 
   p_Connection->inBuf.append(chunk, len);
+  if (p_Connection->inBuf.size() > s_MaxInBuf)
+  {
+    LOG_WARNING("client input buffer overflow, disconnecting");
+    return false;
+  }
   size_t pos = 0;
   while ((pos = p_Connection->inBuf.find('\n')) != std::string::npos)
   {
