@@ -6,6 +6,8 @@ release workflow publishes the section of a version as its release notes.
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-29
+
 ### Fixed
 - Signal: photos and files sent together in one message are all shown, grouped
   like the other messengers show albums; previously only the first was

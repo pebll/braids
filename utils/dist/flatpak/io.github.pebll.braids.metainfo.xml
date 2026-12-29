@@ -83,6 +83,15 @@
     <binary>braids</binary>
   </provides>
   <releases>
+    <release version="0.5.2" date="2026-12-29">
+      <url>https://github.com/pebll/braids/releases/tag/v0.5.2</url>
+      <description>
+        <ul>
+          <li>Signal: photos and files sent together in one message are all shown, grouped like albums.</li>
+          <li>Signal: voice messages (AAC) show their total length and can be seeked by clicking the waveform.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.5.1" date="2026-12-26">
       <url>https://github.com/pebll/braids/releases/tag/v0.5.1</url>
       <description>
