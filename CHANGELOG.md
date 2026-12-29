@@ -6,6 +6,14 @@ release workflow publishes the section of a version as its release notes.
 
 ## [Unreleased]
 
+## [0.5.3] - 2026-12-29
+
+### Fixed
+- Signal: chats with videos or voice messages could hang or crash when
+  loading. The audio duration parser matched video/mp4 files and read
+  entire videos into memory. Now only audio files are parsed, with a
+  10MB size cap.
+
 ## [0.5.2] - 2026-12-29
 
 ### Fixed

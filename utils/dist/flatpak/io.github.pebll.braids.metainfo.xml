@@ -83,6 +83,14 @@
     <binary>braids</binary>
   </provides>
   <releases>
+    <release version="0.5.3" date="2026-12-29">
+      <url>https://github.com/pebll/braids/releases/tag/v0.5.3</url>
+      <description>
+        <ul>
+          <li>Signal: chats with videos or voice messages could hang or crash when loading.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.5.2" date="2026-12-29">
       <url>https://github.com/pebll/braids/releases/tag/v0.5.2</url>
       <description>
