@@ -1329,14 +1329,25 @@ func (handler *SgEventHandler) handleDataMessage(chatId string, senderId string,
 		quotedId = fmt.Sprintf("%d", msg.GetQuote().GetId())
 	}
 
-	// File handling
-	fileId := ""
-	filePath := ""
-	fileStatus := FileStatusNone
-
+	// File handling: each attachment is sent as its own message so the app
+	// groups photos sent together into an album (like the other messengers).
 	attachments := msg.GetAttachments()
-	if len(attachments) > 0 {
-		attachment := attachments[0]
+
+	msgId := fmt.Sprintf("%d", msg.GetTimestamp())
+	isRead := fromMe // Messages from self are read
+	isEdited := false
+
+	// Reset typing status when receiving a message from someone else
+	if !fromMe {
+		CSgNewTypingNotify(connId, chatId, senderId, 0)
+	}
+
+	if len(attachments) == 0 && text == "" {
+		LOG_TRACE(fmt.Sprintf("skipping empty DataMessage %v", msg))
+		return
+	}
+
+	for i, attachment := range attachments {
 		ext := ExtensionByType(attachment.GetContentType(), ".bin")
 		// braids: stickers and GIFs are marked in the file name ("x.sticker.webp",
 		// "x.gif.mp4") so the app shows them as such
@@ -1351,30 +1362,36 @@ func (handler *SgEventHandler) handleDataMessage(chatId string, senderId string,
 		} else if attachment.GetFlags()&uint32(signalpb.AttachmentPointer_GIF) != 0 {
 			fileName = strings.TrimSuffix(fileName, filepath.Ext(fileName)) + ext
 		}
+		if i > 0 {
+			// unique name per attachment so they do not overwrite each other
+			fileName = fmt.Sprintf("%d_%d%s", timeSent, i, ext)
+		}
 		var tmpPath string = GetPath(connId) + "/tmp"
-		filePath = fmt.Sprintf("%s/%s", tmpPath, fileName)
-		fileId = AttachmentToFileId(attachment, filePath)
-		fileStatus = FileStatusNotDownloaded
+		filePath := fmt.Sprintf("%s/%s", tmpPath, fileName)
+		fileId := AttachmentToFileId(attachment, filePath)
+		fileStatus := FileStatusNotDownloaded
+
+		// the first attachment carries the text and quote; the rest are
+		// follow-up messages with their own id so the app shows them together
+		attachmentMsgId := msgId
+		attachmentText := text
+		attachmentQuotedId := quotedId
+		if i > 0 {
+			attachmentMsgId = fmt.Sprintf("%s_%d", msgId, i)
+			attachmentText = ""
+			attachmentQuotedId = ""
+		}
+
+		LOG_TRACE(fmt.Sprintf("Call CSgNewMessagesNotify %s: %s (attachment %d/%d)", chatId, attachmentText, i+1, len(attachments)))
+		CSgNewMessagesNotify(connId, chatId, attachmentMsgId, senderId, attachmentText, BoolToInt(fromMe), attachmentQuotedId, fileId, filePath, fileStatus, timeSent,
+			BoolToInt(isRead), BoolToInt(isEdited))
 	}
 
-	msgId := fmt.Sprintf("%d", msg.GetTimestamp())
-	isRead := fromMe // Messages from self are read
-	isEdited := false
-
-	// Reset typing status when receiving a message from someone else
-	if !fromMe {
-		CSgNewTypingNotify(connId, chatId, senderId, 0)
+	if len(attachments) == 0 {
+		LOG_TRACE(fmt.Sprintf("Call CSgNewMessagesNotify %s: %s", chatId, text))
+		CSgNewMessagesNotify(connId, chatId, msgId, senderId, text, BoolToInt(fromMe), quotedId, "", "", FileStatusNone, timeSent,
+			BoolToInt(isRead), BoolToInt(isEdited))
 	}
-
-	// Skip truly empty messages to avoid blank bubbles
-	if text == "" && fileId == "" {
-		LOG_TRACE(fmt.Sprintf("skipping empty DataMessage %v", msg))
-		return
-	}
-
-	LOG_TRACE(fmt.Sprintf("Call CSgNewMessagesNotify %s: %s", chatId, text))
-	CSgNewMessagesNotify(connId, chatId, msgId, senderId, text, BoolToInt(fromMe), quotedId, fileId, filePath, fileStatus, timeSent,
-		BoolToInt(isRead), BoolToInt(isEdited))
 
 	TrackRecentMessage(connId, chatId, senderId, msg.GetTimestamp())
 }

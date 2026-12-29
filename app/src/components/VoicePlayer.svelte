@@ -20,12 +20,13 @@
   import { mediaSrc } from '../lib/media';
   import { store } from '../lib/store.svelte';
 
-  let { path, id, status, onDownload, mimeType = '' }: {
+  let { path, id, status, onDownload, mimeType = '', durationSec = 0 }: {
     path: string; // local file, '' while not downloaded
     mimeType?: string; // the file's type
     id: string; // seeds the bar pattern
     status: string; // file status
     onDownload: () => void;
+    durationSec?: number; // known length in seconds (0 unknown); used until the audio element reports its own
   } = $props();
 
   const BARS = 36;
@@ -34,7 +35,7 @@
   let audio: HTMLAudioElement | undefined = $state();
   let isPlaying = $state(false);
   let current = $state(0);
-  let duration = $state(0);
+  let duration = $state(durationSec > 0 ? durationSec : 0);
   let speed = $state(1);
   let failed = $state(false);
   // the file comes as a blob typed for WebKitGTK: Opus voice notes as
@@ -104,17 +105,22 @@
     if (audio) audio.playbackRate = speed;
   }
 
-  // Opus in Ogg often reports no duration until read through: ask for the end
+  // Opus in Ogg and AAC often report no duration until read through: ask for
+  // the end. Fall back to the duration the daemon computed from the file.
   function onMeta() {
     if (!audio) return;
-    if (isFinite(audio.duration)) {
+    if (isFinite(audio.duration) && audio.duration > 0) {
       duration = audio.duration;
+      return;
+    }
+    if (durationSec > 0) {
+      duration = durationSec;
       return;
     }
     const fix = () => {
       if (!audio) return;
       audio.removeEventListener('timeupdate', fix);
-      duration = isFinite(audio.duration) ? audio.duration : 0;
+      duration = isFinite(audio.duration) && audio.duration > 0 ? audio.duration : durationSec;
       audio.currentTime = 0;
     };
     audio.addEventListener('timeupdate', fix);
@@ -154,6 +160,7 @@
       use:mediaSrc={{ path, type }}
       preload="metadata"
       onloadedmetadata={onMeta}
+      ondurationchange={() => { if (audio && isFinite(audio.duration) && audio.duration > 0) duration = audio.duration; }}
       ontimeupdate={() => audio && (current = audio.currentTime)}
       onplay={() => (isPlaying = true)}
       onpause={() => (isPlaying = false)}
