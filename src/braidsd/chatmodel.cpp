@@ -531,10 +531,12 @@ static int OggOpusDurationSec(const std::string& p_Path)
   return duration;
 }
 
-// length of a downloaded M4A/MP4 file (Signal voice messages are AAC in an
-// MP4 container) in seconds, 0 if unknown: the movie header's duration and
-// timescale; remembered per path
-static int M4ADurationSec(const std::string& p_Path)
+// length of a downloaded AAC file (Signal voice messages) in seconds, 0 if
+// unknown. Handles both raw ADTS streams (.aac) and MP4/M4A containers:
+// ADTS is detected by its 0xFFF syncword and timed by walking frame headers
+// (each frame is 1024 samples); MP4 by the movie header's duration and
+// timescale. Remembered per path.
+static int AacDurationSec(const std::string& p_Path)
 {
   static std::unordered_map<std::string, int> s_Durations;
   auto it = s_Durations.find(p_Path);
@@ -542,7 +544,7 @@ static int M4ADurationSec(const std::string& p_Path)
 
   int duration = 0;
   // voice messages are small; skip large files to avoid reading e.g. videos
-  // into memory (the moov atom is within the first/last few MB)
+  // into memory
   struct stat st;
   if ((stat(p_Path.c_str(), &st) != 0) || (st.st_size <= 0) || (st.st_size > 10 * 1024 * 1024))
   {
@@ -551,7 +553,7 @@ static int M4ADurationSec(const std::string& p_Path)
   }
 
   const std::string data = FileUtil::ReadFile(p_Path);
-  if (data.size() >= 64)
+  if (data.size() >= 16)
   {
     auto be = [&data](size_t p_Pos, int p_Bytes)
     {
@@ -563,54 +565,95 @@ static int M4ADurationSec(const std::string& p_Path)
       return value;
     };
 
-    // walk top-level atoms to find "moov", then "mvhd" inside it
-    size_t pos = 0;
-    while (pos + 8 <= data.size())
+    const bool isAdts = (static_cast<uint8_t>(data[0]) == 0xFF) &&
+                        ((static_cast<uint8_t>(data[1]) & 0xF0) == 0xF0);
+
+    if (isAdts)
     {
-      const uint64_t atomSize = be(pos, 4);
-      const std::string atomType = data.substr(pos + 4, 4);
-      if (atomSize < 8 || pos + atomSize > data.size()) break;
-
-      if (atomType == "moov")
+      // raw ADTS stream: walk frame headers; each frame carries 1024 samples
+      static const int s_FreqTable[] = { 96000, 88200, 64000, 48000, 44100, 32000,
+                                         24000, 22050, 16000, 12000, 11025, 8000, 7350 };
+      int sampleRate = 0;
+      uint64_t totalSamples = 0;
+      size_t pos = 0;
+      while (pos + 7 <= data.size())
       {
-        size_t inner = pos + 8;
-        const size_t end = pos + atomSize;
-        while (inner + 8 <= end)
-        {
-          const uint64_t innerSize = be(inner, 4);
-          const std::string innerType = data.substr(inner + 4, 4);
-          if (innerSize < 8 || inner + innerSize > end) break;
+        if ((static_cast<uint8_t>(data[pos]) != 0xFF) ||
+            ((static_cast<uint8_t>(data[pos + 1]) & 0xF0) != 0xF0))
+          break;
 
-          if (innerType == "mvhd")
-          {
-            // mvhd: version(1) + flags(3) + creation(4) + modification(4) +
-            // timescale(4) + duration(4) for version 0; 64-bit fields for v1
-            const size_t v = inner + 8;
-            if (v + 20 <= data.size())
-            {
-              const uint8_t version = static_cast<uint8_t>(data[v]);
-              if (version == 1 && v + 32 <= data.size())
-              {
-                const uint64_t timescale = be(v + 20, 4);
-                const uint64_t dur = be(v + 24, 8);
-                if (timescale > 0 && dur > 0)
-                  duration = static_cast<int>((dur + timescale / 2) / timescale);
-              }
-              else if (version == 0)
-              {
-                const uint64_t timescale = be(v + 12, 4);
-                const uint64_t dur = be(v + 16, 4);
-                if (timescale > 0 && dur > 0)
-                  duration = static_cast<int>((dur + timescale / 2) / timescale);
-              }
-            }
-            break;
-          }
-          inner += innerSize;
-        }
-        break;
+        const uint8_t b2 = static_cast<uint8_t>(data[pos + 2]);
+        const uint8_t b3 = static_cast<uint8_t>(data[pos + 3]);
+        const uint8_t b4 = static_cast<uint8_t>(data[pos + 4]);
+        const uint8_t b5 = static_cast<uint8_t>(data[pos + 5]);
+
+        const int freqIndex = (b2 >> 2) & 0x0F;
+        if (freqIndex < 13)
+          sampleRate = s_FreqTable[freqIndex];
+
+        // frame length: 13 bits spanning bytes 3-5 (includes the header)
+        const int frameLength = ((b3 & 0x03) << 11) | (b4 << 3) | ((b5 & 0xE0) >> 5);
+        if (frameLength < 7)
+          break;
+
+        // number of raw data blocks in this frame (0 means 1 block)
+        const int numBlocks = (static_cast<uint8_t>(data[pos + 6]) & 0x03) + 1;
+        totalSamples += static_cast<uint64_t>(numBlocks) * 1024;
+        pos += frameLength;
       }
-      pos += atomSize;
+
+      if ((sampleRate > 0) && (totalSamples > 0))
+        duration = static_cast<int>((totalSamples + sampleRate / 2) / sampleRate);
+    }
+    else
+    {
+      // MP4/M4A container: walk top-level atoms to find "moov", then "mvhd"
+      size_t pos = 0;
+      while (pos + 8 <= data.size())
+      {
+        const uint64_t atomSize = be(pos, 4);
+        const std::string atomType = data.substr(pos + 4, 4);
+        if (atomSize < 8 || pos + atomSize > data.size()) break;
+
+        if (atomType == "moov")
+        {
+          size_t inner = pos + 8;
+          const size_t end = pos + atomSize;
+          while (inner + 8 <= end)
+          {
+            const uint64_t innerSize = be(inner, 4);
+            const std::string innerType = data.substr(inner + 4, 4);
+            if (innerSize < 8 || inner + innerSize > end) break;
+
+            if (innerType == "mvhd")
+            {
+              const size_t v = inner + 8;
+              if (v + 20 <= data.size())
+              {
+                const uint8_t version = static_cast<uint8_t>(data[v]);
+                if (version == 1 && v + 32 <= data.size())
+                {
+                  const uint64_t timescale = be(v + 20, 4);
+                  const uint64_t dur = be(v + 24, 8);
+                  if (timescale > 0 && dur > 0)
+                    duration = static_cast<int>((dur + timescale / 2) / timescale);
+                }
+                else if (version == 0)
+                {
+                  const uint64_t timescale = be(v + 12, 4);
+                  const uint64_t dur = be(v + 16, 4);
+                  if (timescale > 0 && dur > 0)
+                    duration = static_cast<int>((dur + timescale / 2) / timescale);
+                }
+              }
+              break;
+            }
+            inner += innerSize;
+          }
+          break;
+        }
+        pos += atomSize;
+      }
     }
   }
 
@@ -3923,7 +3966,7 @@ json ChatModel::MessageToJson(const std::string& p_AccountId, const std::string&
         durationSec = OggOpusDurationSec(path);
       else if ((type.find("aac") != std::string::npos) || (type.find("mp4") != std::string::npos) ||
                (type.find("m4a") != std::string::npos))
-        durationSec = M4ADurationSec(path);
+        durationSec = AacDurationSec(path);
     }
 
     file = json{
