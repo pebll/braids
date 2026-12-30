@@ -22,6 +22,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"runtime/debug"
 	"slices"
@@ -617,6 +618,23 @@ func SanitizeName(text string) string {
 		LOG_DEBUG(fmt.Sprintf("sanitized '%s' -> '%s'", text, newText))
 	}
 	return newText
+}
+
+var unsafeFileChars = regexp.MustCompile(`[^A-Za-z0-9._-]`)
+
+// SanitizeFileName strips directory components and unsafe characters from an
+// attachment filename received from a remote sender, preventing path traversal
+// when the file is written to disk on download.
+func SanitizeFileName(name string) string {
+	base := filepath.Base(name)
+	base = unsafeFileChars.ReplaceAllString(base, "_")
+	if len(base) > 128 {
+		base = base[:128]
+	}
+	if base == "" || base == "." || base == ".." {
+		base = "file"
+	}
+	return base
 }
 
 // Convert Jid to string without any mapping, use with care!
@@ -2222,7 +2240,7 @@ func (handler *WmEventHandler) HandleDocumentMessage(messageInfo types.MessageIn
 	fileStatus := FileStatusNotDownloaded
 	if !isEdited {
 		var tmpPath string = GetPath(connId) + "/tmp"
-		filePath = fmt.Sprintf("%s/%s-%s", tmpPath, messageInfo.ID, doc.GetFileName())
+		filePath = fmt.Sprintf("%s/%s-%s", tmpPath, messageInfo.ID, SanitizeFileName(doc.GetFileName()))
 		fileId = DownloadableMessageToFileId(client, doc, filePath, &messageInfo)
 	}
 
