@@ -6,6 +6,15 @@ release workflow publishes the section of a version as its release notes.
 
 ## [Unreleased]
 
+## [0.5.4] - 2026-12-29
+
+### Fixed
+- Signal: voice messages now show their total duration and support seeking.
+  The audio duration parser now handles raw ADTS AAC streams (what Signal
+  actually uses), not just MP4 containers. Previously the parser found no
+  duration in ADTS files, so the total length was never shown and the
+  waveform could not be seeked. (#90)
+
 ## [0.5.3] - 2026-12-29
 
 ### Fixed
