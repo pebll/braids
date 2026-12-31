@@ -12,7 +12,9 @@
 #include <algorithm>
 #include <limits>
 #include <map>
+#include <mutex>
 #include <tuple>
+#include <unordered_map>
 
 #include <sys/stat.h>
 
@@ -490,9 +492,13 @@ void ChatModel::UnreadCount(AccountState& p_Account, const ChatInfo& p_ChatInfo,
 // OpusHead pre-skip; remembered per path
 static int OggOpusDurationSec(const std::string& p_Path)
 {
+  static std::mutex s_Mutex;
   static std::unordered_map<std::string, int> s_Durations;
-  auto it = s_Durations.find(p_Path);
-  if (it != s_Durations.end()) return it->second;
+  {
+    std::lock_guard<std::mutex> lock(s_Mutex);
+    auto it = s_Durations.find(p_Path);
+    if (it != s_Durations.end()) return it->second;
+  }
 
   int duration = 0;
   const std::string data = FileUtil::ReadFile(p_Path);
@@ -527,6 +533,7 @@ static int OggOpusDurationSec(const std::string& p_Path)
     }
   }
 
+  std::lock_guard<std::mutex> lock(s_Mutex);
   s_Durations[p_Path] = duration;
   return duration;
 }
@@ -538,9 +545,13 @@ static int OggOpusDurationSec(const std::string& p_Path)
 // timescale. Remembered per path.
 static int AacDurationSec(const std::string& p_Path)
 {
+  static std::mutex s_Mutex;
   static std::unordered_map<std::string, int> s_Durations;
-  auto it = s_Durations.find(p_Path);
-  if (it != s_Durations.end()) return it->second;
+  {
+    std::lock_guard<std::mutex> lock(s_Mutex);
+    auto it = s_Durations.find(p_Path);
+    if (it != s_Durations.end()) return it->second;
+  }
 
   int duration = 0;
   // voice messages are small; skip large files to avoid reading e.g. videos
@@ -548,6 +559,7 @@ static int AacDurationSec(const std::string& p_Path)
   struct stat st;
   if ((stat(p_Path.c_str(), &st) != 0) || (st.st_size <= 0) || (st.st_size > 10 * 1024 * 1024))
   {
+    std::lock_guard<std::mutex> lock(s_Mutex);
     s_Durations[p_Path] = 0;
     return 0;
   }
@@ -657,6 +669,7 @@ static int AacDurationSec(const std::string& p_Path)
     }
   }
 
+  std::lock_guard<std::mutex> lock(s_Mutex);
   s_Durations[p_Path] = duration;
   return duration;
 }
