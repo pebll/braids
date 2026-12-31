@@ -83,6 +83,19 @@
     <binary>braids</binary>
   </provides>
   <releases>
+    <release version="0.5.5" date="2026-12-31">
+      <url>https://github.com/pebll/braids/releases/tag/v0.5.5</url>
+      <description>
+        <ul>
+          <li>Fixed path traversal in Signal and WhatsApp attachment filenames.</li>
+          <li>Added socket input buffer limit (1 MB) and peer credential verification on the local JSON-RPC socket, preventing denial of service from unbounded input.</li>
+          <li>Fixed thread safety data race in the audio duration caches.</li>
+          <li>Restricted Tauri opener, asset protocol, and media server scopes to braids' own data directories instead of the entire home directory.</li>
+          <li>Fixed DNS rebinding TOCTOU in link preview fetching by pinning validated IP addresses for the actual HTTP connection.</li>
+          <li>Updated Cargo.lock to resolve yanked crates.io packages that broke the Rust build.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.5.4" date="2026-12-29">
       <url>https://github.com/pebll/braids/releases/tag/v0.5.4</url>
       <description>

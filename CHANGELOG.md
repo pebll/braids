@@ -6,6 +6,29 @@ release workflow publishes the section of a version as its release notes.
 
 ## [Unreleased]
 
+## [0.5.5] - 2026-12-31
+
+### Security
+- Fixed path traversal in Signal and WhatsApp attachment filenames. A
+  malicious contact could craft a filename containing `../` to write
+  downloaded files outside the intended directory. Filenames are now
+  sanitized (directory components stripped, unsafe characters replaced).
+  (#102)
+- Added socket input buffer limit (1 MB) and peer credential verification
+  on the local JSON-RPC socket, preventing denial of service from
+  unbounded input. (#95)
+- Fixed thread safety data race in the audio duration caches.
+  (#103)
+- Restricted Tauri opener, asset protocol, and media server scopes to
+  braids' own data directories instead of the entire home directory.
+  (#97)
+- Fixed DNS rebinding TOCTOU in link preview fetching by pinning
+  validated IP addresses for the actual HTTP connection. (#96)
+
+### Fixed
+- Updated Cargo.lock to resolve yanked crates.io packages that broke
+  the Rust build.
+
 ## [0.5.4] - 2026-12-29
 
 ### Fixed
