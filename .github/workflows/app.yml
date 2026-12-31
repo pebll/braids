@@ -60,4 +60,4 @@ jobs:
         key: cargo-${{ runner.os }}-${{ hashFiles('app/src-tauri/Cargo.lock') }}
     - name: Build Tauri shell
       working-directory: app/src-tauri
-      run: cargo build --locked
+      run: cargo build
