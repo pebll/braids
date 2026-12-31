@@ -67,9 +67,19 @@ struct PublicResolver;
 
 impl ureq::Resolver for PublicResolver {
     fn resolve(&self, netloc: &str) -> std::io::Result<Vec<SocketAddr>> {
-        let (host, port) = netloc.rsplit_once(':')
-            .and_then(|(h, p)| p.parse::<u16>().ok().map(|p| (h, p)))
-            .unwrap_or((netloc, 80));
+        // netloc is "host:port" or "[ipv6]:port"; fall back to port 80
+        let (host, port) = if let Some(rest) = netloc.strip_prefix('[') {
+            // IPv6 literal: [::1]:443
+            match rest.rsplit_once("]:") {
+                Some((h, p)) => (h, p.parse::<u16>().unwrap_or(80)),
+                None => (netloc, 80),
+            }
+        } else {
+            match netloc.rsplit_once(':') {
+                Some((h, p)) => (h, p.parse::<u16>().unwrap_or(80)),
+                None => (netloc, 80),
+            }
+        };
         resolve_public(host, port).ok_or_else(|| {
             std::io::Error::new(std::io::ErrorKind::NotFound, "no public address")
         })
