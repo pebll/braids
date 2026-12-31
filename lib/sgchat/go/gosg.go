@@ -17,6 +17,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"sort"
 	"strconv"
@@ -460,6 +461,23 @@ func SanitizeName(text string) string {
 		LOG_DEBUG(fmt.Sprintf("sanitized '%s' -> '%s'", text, newText))
 	}
 	return newText
+}
+
+var unsafeFileChars = regexp.MustCompile(`[^A-Za-z0-9._-]`)
+
+// SanitizeFileName strips directory components and unsafe characters from an
+// attachment filename received from a remote sender, preventing path traversal
+// when the file is written to disk on download.
+func SanitizeFileName(name string) string {
+	base := filepath.Base(name)
+	base = unsafeFileChars.ReplaceAllString(base, "_")
+	if len(base) > 128 {
+		base = base[:128]
+	}
+	if base == "" || base == "." || base == ".." {
+		base = "file"
+	}
+	return base
 }
 
 // Signal uses UUIDs for identifiers
@@ -1366,6 +1384,7 @@ func (handler *SgEventHandler) handleDataMessage(chatId string, senderId string,
 			// unique name per attachment so they do not overwrite each other
 			fileName = fmt.Sprintf("%d_%d%s", timeSent, i, ext)
 		}
+		fileName = SanitizeFileName(fileName)
 		var tmpPath string = GetPath(connId) + "/tmp"
 		filePath := fmt.Sprintf("%s/%s", tmpPath, fileName)
 		fileId := AttachmentToFileId(attachment, filePath)
@@ -2490,6 +2509,7 @@ func SgGetMessages(connId int, chatId string, limit int, fromMsgId string, owner
 						if fileName == "" {
 							fileName = fmt.Sprintf("%d%s", item.DateSent, ext)
 						}
+						fileName = SanitizeFileName(fileName)
 						tmpPath := GetPath(connId) + "/tmp"
 						targetPath := fmt.Sprintf("%s/%s", tmpPath, fileName)
 
