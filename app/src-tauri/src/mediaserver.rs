@@ -13,8 +13,7 @@
 //! longer read into memory first.
 //!
 //! Only this app can use it: a random token in every URL, local connections
-//! only, and only files under the same folders as the asset protocol (home,
-//! temporary files).
+//! only, and only files under braids' own data directories.
 
 use std::fs::File;
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
@@ -55,9 +54,19 @@ fn random_token() -> Option<String> {
 }
 
 fn allowed_roots() -> Vec<PathBuf> {
-    let mut roots = vec![std::env::temp_dir(), PathBuf::from("/tmp")];
+    // Only serve files from braids' own data directories, not the entire
+    // home directory or world-readable /tmp.
+    let mut roots = Vec::new();
     if let Some(home) = std::env::var_os("HOME").filter(|h| !h.is_empty()) {
-        roots.push(PathBuf::from(home));
+        let home = PathBuf::from(home);
+        roots.push(home.join(".config/braids"));
+        roots.push(home.join(".local/share/braids"));
+    }
+    if let Some(config) = std::env::var_os("XDG_CONFIG_HOME").filter(|h| !h.is_empty()) {
+        roots.push(PathBuf::from(config).join("braids"));
+    }
+    if let Some(data) = std::env::var_os("XDG_DATA_HOME").filter(|h| !h.is_empty()) {
+        roots.push(PathBuf::from(data).join("braids"));
     }
     roots.into_iter().filter_map(|r| r.canonicalize().ok()).collect()
 }

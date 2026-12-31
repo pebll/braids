@@ -27,9 +27,8 @@
         "enable": true,
         "scope": {
           "allow": [
-            "$HOME/**",
-            "$TEMP/**",
-            "/tmp/**"
+            "$HOME/.config/braids/**",
+            "$HOME/.local/share/braids/**"
           ],
           "requireLiteralLeadingDot": false
         }

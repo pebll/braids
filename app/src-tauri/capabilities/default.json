@@ -18,25 +18,10 @@
       "identifier": "opener:allow-open-path",
       "allow": [
         {
-          "path": "$HOME/**"
+          "path": "$HOME/.config/braids/**"
         },
         {
-          "path": "$HOME/.config/**"
-        },
-        {
-          "path": "$HOME/.local/**"
-        },
-        {
-          "path": "$TEMP/**"
-        },
-        {
-          "path": "/tmp/**"
-        },
-        {
-          "path": "$RESOURCE/**"
-        },
-        {
-          "path": "/opt/braids/**"
+          "path": "$HOME/.local/share/braids/**"
         }
       ]
     },

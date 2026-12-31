@@ -14,7 +14,7 @@ use serde::Serialize;
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 use std::io::Read;
-use std::net::{IpAddr, ToSocketAddrs};
+use std::net::{IpAddr, SocketAddr, ToSocketAddrs};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
@@ -36,6 +36,46 @@ pub struct Preview {
 
 static CACHE: Mutex<Option<HashMap<String, Option<Preview>>>> = Mutex::new(None);
 
+/// DNS resolutions validated as public, pinned for the session to prevent
+/// DNS rebinding TOCTOU: the same addresses checked by `public_url` are the
+/// ones the HTTP client connects to.
+static DNS_CACHE: Mutex<Option<HashMap<String, Vec<SocketAddr>>>> = Mutex::new(None);
+
+/// Resolve `host:port`, returning only if every address is public. The result
+/// is cached so the HTTP client connects to the same addresses that were
+/// validated, closing the DNS rebinding TOCTOU window.
+fn resolve_public(host: &str, port: u16) -> Option<Vec<SocketAddr>> {
+    let key = format!("{host}:{port}");
+    {
+        let cache = DNS_CACHE.lock().unwrap();
+        if let Some(map) = cache.as_ref() {
+            if let Some(addrs) = map.get(&key) {
+                return Some(addrs.clone());
+            }
+        }
+    }
+    let addrs: Vec<_> = (host, port).to_socket_addrs().ok()?.collect();
+    if addrs.is_empty() || addrs.iter().any(|a| !is_public(a.ip())) {
+        return None;
+    }
+    DNS_CACHE.lock().unwrap().get_or_insert_with(HashMap::new).insert(key, addrs.clone());
+    Some(addrs)
+}
+
+/// ureq resolver that only returns pre-validated public addresses.
+struct PublicResolver;
+
+impl ureq::Resolver for PublicResolver {
+    fn resolve(&self, netloc: &str) -> std::io::Result<Vec<SocketAddr>> {
+        let (host, port) = netloc.rsplit_once(':')
+            .and_then(|(h, p)| p.parse::<u16>().ok().map(|p| (h, p)))
+            .unwrap_or((netloc, 80));
+        resolve_public(host, port).ok_or_else(|| {
+            std::io::Error::new(std::io::ErrorKind::NotFound, "no public address")
+        })
+    }
+}
+
 /// The preview of `url` (None: no preview, e.g. not a page or not reachable).
 pub fn preview(url: &str, cache_dir: &Path) -> Option<Preview> {
     if let Some(hit) = CACHE.lock().unwrap().get_or_insert_with(HashMap::new).get(url) {
@@ -54,10 +94,7 @@ fn public_url(raw: &str) -> Option<url::Url> {
     }
     let host = parsed.host_str()?;
     let port = parsed.port_or_known_default()?;
-    let addrs: Vec<_> = (host, port).to_socket_addrs().ok()?.collect();
-    if addrs.is_empty() || addrs.iter().any(|a| !is_public(a.ip())) {
-        return None;
-    }
+    resolve_public(host, port)?;
     Some(parsed)
 }
 
@@ -79,6 +116,7 @@ fn agent() -> ureq::Agent {
     ureq::AgentBuilder::new()
         .timeout(TIMEOUT)
         .redirects(0) // followed by hand, each hop checked
+        .resolver(PublicResolver)
         .user_agent("Mozilla/5.0 (X11; Linux x86_64) braids link preview")
         .build()
 }
